@@ -1,0 +1,490 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+
+type RoleAssignment = {
+  "@type": "User" | "Admin" | "Custom";
+  roleIds?: Record<string, boolean>;
+};
+
+type StalwartRole = {
+  id: string;
+  name: string;
+};
+
+type StalwartUser = {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string | null;
+  assignment: RoleAssignment;
+  roleLabel: string;
+};
+
+type DirectoryUser = {
+  key: string;
+  username: string;
+  displayName: string;
+  email: string | null;
+  inLdap: boolean;
+  stalwart: StalwartUser | null;
+  cryptpad: { copyValue: string } | null;
+  createdAt: string | null;
+};
+
+type RoleSelection = {
+  type: "User" | "Admin" | "Custom";
+  roleIds?: string[];
+};
+
+// Classes partagées
+const cardClass = "rounded-xl border border-border bg-card text-card-foreground shadow-md";
+const cardHeaderClass = "flex items-center gap-3 border-b border-border p-4 sm:p-6";
+const labelClass = "grid gap-2 text-xs font-semibold text-foreground";
+const inputClass =
+  "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20";
+const linkButtonClass =
+  "cursor-pointer border-0 bg-transparent py-1 text-xs font-semibold text-info hover:underline disabled:cursor-not-allowed disabled:opacity-50";
+const thClass =
+  "h-10 whitespace-nowrap bg-secondary px-3 text-left text-xs font-bold tracking-wider text-muted-foreground first:pl-6";
+const tdClass = "h-16 border-t border-border px-3 text-xs";
+
+type SortKey = "name-asc" | "name-desc" | "created-desc" | "created-asc";
+type PresenceFilter = "all" | "present" | "missing";
+
+function userRoleKeys(user: DirectoryUser): string[] {
+  const assignment = user.stalwart?.assignment;
+  if (!assignment) return ["none"];
+  if (assignment["@type"] === "Custom") {
+    return Object.keys(assignment.roleIds ?? {}).map((id) => `role:${id}`);
+  }
+  return [assignment["@type"]];
+}
+
+function matchesPresence(filter: PresenceFilter, present: boolean) {
+  return filter === "all" || (filter === "present") === present;
+}
+
+const selectClass =
+  "h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:border-ring focus:ring-3 focus:ring-ring/20";
+
+function StateDot({ label, present }: { label: string; present: boolean }) {
+  const text = `${label}: ${present ? "present" : "missing"}`;
+  return (
+    <span
+      className={`size-2.5 rounded-full ${present ? "bg-success" : "bg-warning"}`}
+      title={text}
+      role="img"
+      aria-label={text}
+    />
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg className="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"  fill="currentColor">
+      <path d="M4.88,14.13Q4,13.25 4,12T4.88,9.88T7,9T9.13,9.88T10,12T9.13,14.13T7,15T4.88,14.13ZM7,18q1.93,0 3.48-1.1T12.65,14H13l1.3,1.3q0.15,0.15 0.32,0.21T15,15.58t0.38-0.06T15.7,15.3L17,14l1.75,1.38q0.15,0.13 0.34,0.19t0.39,0.04t0.36-0.11t0.29-0.24l2.25-2.58q0.13-0.15 0.19-0.32t0.06-0.38q0-0.2-0.07-0.36t-0.2-0.29L21.33,10.3q-0.15-0.15-0.34-0.22T20.6,10H12.65q-0.6-1.7-2.11-2.85T7,6Q4.5,6 2.75,7.75T1,12t1.75,4.25T7,18Z"/>
+    </svg>
+  );
+}
+
+function selectionKey(assignment: RoleAssignment) {
+  if (assignment["@type"] !== "Custom") return assignment["@type"];
+  return `Custom:${encodeURIComponent(JSON.stringify(Object.keys(assignment.roleIds ?? {})))}`;
+}
+
+function selectionFromKey(key: string): RoleSelection {
+  if (key === "User" || key === "Admin") return { type: key };
+  const encoded = key.slice("Custom:".length);
+  return { type: "Custom", roleIds: JSON.parse(decodeURIComponent(encoded)) as string[] };
+}
+
+async function fetchDirectoryUsers(): Promise<{ users: DirectoryUser[]; roles: StalwartRole[] }> {
+  const response = await fetch("/api/users", { cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? "Unable to load users.");
+  return data as { users: DirectoryUser[]; roles: StalwartRole[] };
+}
+
+export default function Home() {
+  const [users, setUsers] = useState<DirectoryUser[]>([]);
+  const [roles, setRoles] = useState<StalwartRole[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [busyUser, setBusyUser] = useState<string | null>(null);
+  const [copyingUser, setCopyingUser] = useState<string | null>(null);
+  const [formBusy, setFormBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("name-asc");
+const [ldapFilter, setLdapFilter] = useState<PresenceFilter>("all");
+const [stalwartFilter, setStalwartFilter] = useState<PresenceFilter>("all");
+const [cryptpadFilter, setCryptpadFilter] = useState<PresenceFilter>("all");
+const [roleFilter, setRoleFilter] = useState("all");
+
+const filtersActive =
+  ldapFilter !== "all" || stalwartFilter !== "all" || cryptpadFilter !== "all" || roleFilter !== "all";
+
+const visibleUsers = useMemo(() => {
+  const filtered = users.filter(
+    (user) =>
+      matchesPresence(ldapFilter, user.inLdap) &&
+      matchesPresence(stalwartFilter, !!user.stalwart) &&
+      matchesPresence(cryptpadFilter, !!user.cryptpad) &&
+      (roleFilter === "all" || userRoleKeys(user).includes(roleFilter)),
+  );
+
+  return filtered.sort((a, b) => {
+    if (sortKey === "name-asc") return a.displayName.localeCompare(b.displayName);
+    if (sortKey === "name-desc") return b.displayName.localeCompare(a.displayName);
+
+    // Tri par date : les comptes sans date vont toujours à la fin
+    if (!a.createdAt && !b.createdAt) return a.displayName.localeCompare(b.displayName);
+    if (!a.createdAt) return 1;
+    if (!b.createdAt) return -1;
+    const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    return sortKey === "created-asc" ? diff : -diff;
+  });
+}, [users, sortKey, ldapFilter, stalwartFilter, cryptpadFilter, roleFilter]);
+
+  const loadUsers = useCallback(async () => {
+    setLoadingUsers(true);
+    setError("");
+    try {
+      const data = await fetchDirectoryUsers();
+      setUsers(data.users);
+      setRoles(data.roles);
+      setDrafts({});
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Unable to load users.");
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchDirectoryUsers()
+      .then((data) => {
+        if (!active) return;
+        setUsers(data.users);
+        setRoles(data.roles);
+        setDrafts({});
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(loadError instanceof Error ? loadError.message : "Unable to load users.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingUsers(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function createUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setFormBusy(true);
+    setMessage("");
+    setError("");
+
+    const payload = Object.fromEntries(new FormData(form).entries());
+    try {
+      const response = await fetch("/api/ldap/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Unable to create the LDAP user.");
+      form.reset();
+      setMessage("LDAP user created.");
+      await loadUsers();
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : "Unable to create the LDAP user.");
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function saveRole(user: StalwartUser) {
+    const key = drafts[user.id];
+    if (!key) return;
+
+    setBusyUser(user.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/stalwart/users/${encodeURIComponent(user.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(selectionFromKey(key)),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Unable to update the Stalwart role.");
+      setMessage(`Stalwart role updated for ${user.displayName}.`);
+      await loadUsers();
+    } catch (roleError) {
+      setError(roleError instanceof Error ? roleError.message : "Unable to update the Stalwart role.");
+    } finally {
+      setBusyUser(null);
+    }
+  }
+
+  async function copyCryptPadKey(user: DirectoryUser) {
+    if (!user.cryptpad) return;
+
+    setCopyingUser(user.key);
+    setError("");
+    setMessage("");
+    try {
+      await navigator.clipboard.writeText(user.cryptpad.copyValue);
+      setMessage(`CryptPad public key copied for ${user.username}.`);
+    } catch {
+      setError("Unable to copy the CryptPad public key. Check your browser clipboard permissions.");
+    } finally {
+      setCopyingUser(null);
+    }
+  }
+
+  return (
+    <main className="mx-auto min-h-screen max-w-7xl bg-bg px-4 pb-6 text-foreground sm:px-6 sm:pb-8 lg:px-12 lg:pb-9">
+      <header className="flex h-16 items-center justify-between border-b border-border sm:h-20">
+        <Link className="flex items-center gap-3 text-sm font-medium tracking-widest text-foreground no-underline" href="/" aria-label="Aurion Temple home">
+          <span className="grid size-8 place-items-center rounded-lg bg-primary font-sans text-lg font-extrabold text-primary-foreground">A</span>
+          <span>AURION <b>TEMPLE</b></span>
+        </Link>
+        <div className="flex items-center">
+          <form action="/api/auth/logout" method="post">
+            <button className="cursor-pointer border-0 bg-transparent text-xs text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50" type="submit">Sign out</button>
+          </form>
+        </div>
+      </header>
+
+      {(error || message) && (
+        <div className={`relative mt-2 mb-5 rounded-md px-3.5 py-3 pr-10 text-xs ${error ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`} role="status">
+          {error || message}
+          <button className="absolute top-1.5 right-3 cursor-pointer border-0 bg-transparent text-xl text-current disabled:cursor-not-allowed disabled:opacity-50" aria-label="Dismiss message" onClick={() => { setError(""); setMessage(""); }}>×</button>
+        </div>
+      )}
+
+      <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
+        <section className={cardClass}>
+          <div className={cardHeaderClass}>
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning/10 text-2xl text-warning">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M18,11H16q-0.42,0-0.71-0.29Q15,10.43 15,10q0-0.43 0.29-0.71T16,9h2V7q0-0.43 0.29-0.71T19,6t0.71,0.29T20,7V9h2q0.43,0 0.71,0.29T23,10t-0.29,0.71T22,11H20v2q0,0.42-0.29,0.71T19,14t-0.71-0.29Q18,13.43 18,13V11ZM6.18,10.83Q5,9.65 5,8T6.18,5.18T9,4t2.83,1.18T13,8t-1.17,2.82T9,12T6.18,10.83ZM1,18V17.2q0-0.85 0.44-1.56q0.44-0.71 1.16-1.09q1.55-0.78 3.15-1.16T9,13t3.25,0.39t3.15,1.16q0.72,0.38 1.16,1.09T17,17.2V18q0,0.82-0.59,1.41T15,20H3q-0.82,0-1.41-0.59T1,18Z"/></svg>
+            </div>
+            <div>
+              <h2 className="m-0 text-base font-bold tracking-tight">Create an Aurion user</h2>
+              <p className="mt-1 mb-0 text-xs text-muted-foreground">This create a LDAP user to the configured organizational unit.</p>
+            </div>
+          </div>
+
+          <form onSubmit={createUser} className="grid gap-4 p-4 sm:p-6">
+            <label className={labelClass}>
+              Username
+              <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
+              <input className={inputClass} name="username" maxLength={64} placeholder="e.g. jane.doe" autoComplete="username" />
+            </label>
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              <label className={labelClass}>
+                First name
+                <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
+                <input className={inputClass} name="firstName" maxLength={100} placeholder="Jane" autoComplete="given-name" />
+              </label>
+              <label className={labelClass}>
+                Last name
+                 <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
+                <input className={inputClass} name="lastName" maxLength={100} placeholder="Doe" autoComplete="family-name" />
+              </label>
+            </div>
+            <label className={labelClass}>
+              <span className="flex items-center justify-between">
+                Email address
+              </span>
+              <input className={inputClass} name="email" type="email" required maxLength={254} placeholder="jane.doe@example.com" autoComplete="email" />
+            </label>
+            <label className={labelClass}>
+              Password
+              <input className={inputClass} name="password" type="password" required minLength={8} autoComplete="new-password" />
+              <small className="text-xs font-normal text-muted-foreground">At least 8 characters.</small>
+            </label>
+            <button className="mt-1 flex h-10 cursor-pointer items-center justify-center gap-3 rounded-md border-0 bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50" type="submit" disabled={formBusy}>
+              {formBusy ? "Creating…" : "Create account"}
+            </button>
+          </form>
+        </section>
+
+        <section className={`${cardClass} overflow-hidden lg:col-span-2`}>
+          <div className={cardHeaderClass}>
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-destructive/10 text-xl text-destructive">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M5.85,17.1q1.27-0.98 2.85-1.54T12,15t3.3,0.56t2.85,1.54q0.88-1.03 1.36-2.33T20,12q0-3.33-2.34-5.66T12,4Q8.68,4 6.34,6.34T4,12q0,1.47 0.49,2.78q0.49,1.3 1.36,2.33Zm3.66-5.11Q8.5,10.98 8.5,9.5q0-1.48 1.01-2.49T12,6t2.49,1.01T15.5,9.5t-1.01,2.49T12,13q-1.47,0-2.49-1.01ZM12,22q-2.07,0-3.9-0.79q-1.82-0.79-3.17-2.14Q3.58,17.73 2.79,15.9T2,12Q2,9.92 2.79,8.1Q3.58,6.27 4.93,4.93Q6.28,3.57 8.1,2.79Q9.93,2 12,2t3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Z"/></svg>
+            </div>
+            <div className="flex flex-1 items-center justify-between">
+              <div>
+                <h2 className="m-0 text-base font-bold tracking-tight">Aurion users</h2>
+                <p className="mt-1 mb-0 text-xs text-muted-foreground">Accounts are matched by username, email address, or name.</p>
+              </div>
+              {!loadingUsers && <span className="grid size-6 min-w-6 place-items-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{filtersActive ? `${visibleUsers.length}/${users.length}` : users.length}</span>}
+            </div>
+          </div>
+
+          {!loadingUsers && users.length > 0 && (
+  <div className="flex flex-wrap items-end gap-3 border-b border-border px-4 py-3 sm:px-6">
+    <label className="grid gap-1 text-xs font-semibold text-foreground">
+      Sort by
+      <select className={selectClass} value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
+        <option value="name-asc">Name (A → Z)</option>
+        <option value="name-desc">Name (Z → A)</option>
+        <option value="created-desc">Newest LDAP account first</option>
+        <option value="created-asc">Oldest LDAP account first</option>
+      </select>
+    </label>
+
+    {([
+      ["LDAP", ldapFilter, setLdapFilter],
+      ["Stalwart", stalwartFilter, setStalwartFilter],
+      ["CryptPad", cryptpadFilter, setCryptpadFilter],
+    ] as const).map(([label, value, setValue]) => (
+      <label key={label} className="grid gap-1 text-xs font-semibold text-foreground">
+        {label}
+        <select className={selectClass} value={value} onChange={(e) => setValue(e.target.value as PresenceFilter)}>
+          <option value="all">All</option>
+          <option value="present">Present</option>
+          <option value="missing">Missing</option>
+        </select>
+      </label>
+    ))}
+
+    <label className="grid gap-1 text-xs font-semibold text-foreground">
+      Role
+      <select className={selectClass} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+        <option value="all">All roles</option>
+        <option value="User">User · default role</option>
+        <option value="Admin">Admin · default role</option>
+        {roles.map((role) => (
+          <option key={role.id} value={`role:${role.id}`}>{role.name}</option>
+        ))}
+        <option value="none">No Stalwart account</option>
+      </select>
+    </label>
+
+    {filtersActive && (
+      <button
+        className={linkButtonClass}
+        onClick={() => {
+          setLdapFilter("all");
+          setStalwartFilter("all");
+          setCryptpadFilter("all");
+          setRoleFilter("all");
+        }}
+      >
+        Reset filters
+      </button>
+    )}
+  </div>
+)}
+
+          {loadingUsers ? (
+            <div className="px-5 py-9 text-center text-sm text-muted-foreground">Loading users…</div>
+          ) : users.length === 0 ? (
+            <div className="px-5 py-9 text-center text-sm text-muted-foreground">No Stalwart users found.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr>
+                    <th className={thClass}>USER</th>
+                    <th className={thClass}>STATE</th>
+                    <th className={thClass}>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleUsers.map((user) => {
+                    const account = user.stalwart;
+                    const selected = account
+                      ? drafts[account.id] ?? selectionKey(account.assignment)
+                      : "";
+                    const hasCurrentOption = account?.assignment["@type"] === "Custom" &&
+                      Object.keys(account.assignment.roleIds ?? {}).length > 1;
+                    return (
+                      <tr key={user.key}>
+                        <td className={`${tdClass} first:pl-6`}>
+                          <div className="flex min-w-36 items-center gap-2.5">
+                            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-info/10 font-sans text-xs font-bold text-info">{user.displayName.slice(0, 1).toUpperCase()}</span>
+                            <span className="grid gap-1"><strong className="text-xs font-semibold text-foreground">{user.displayName}</strong><small className="text-xs text-muted-foreground">{user.email ?? user.username}</small></span>
+                          </div>
+                        </td>
+                        <td className={tdClass}>
+                          <div className="flex items-center gap-2">
+                            <StateDot label="LDAP" present={user.inLdap} />
+                            <StateDot label="Stalwart" present={!!account} />
+                            <StateDot label="CryptPad" present={!!user.cryptpad} />
+                          </div>
+                        </td>
+                        <td className={`${tdClass} pr-5`}>
+                          <div className="flex items-center gap-2">
+                            {account ? (
+                              <>
+                                <select
+                                  aria-label={`New role for ${user.displayName}`}
+                                  className="h-8 min-w-44 max-w-56 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
+                                  value={selected}
+                                  onChange={(event) => setDrafts((current) => ({ ...current, [account.id]: event.target.value }))}
+                                >
+                                  <option value="User">User · default role</option>
+                                  <option value="Admin">Admin · default role</option>
+                                  {hasCurrentOption && <option value={selectionKey(account.assignment)}>{account.roleLabel} · custom</option>}
+                                  {roles.map((role) => (
+                                    <option key={role.id} value={selectionKey({ "@type": "Custom", roleIds: { [role.id]: true } })}>
+                                      {role.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:disabled:bg-transparent hover:disabled:text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"
+                                  onClick={() => void saveRole(account)}
+                                  disabled={!drafts[account.id] || drafts[account.id] === selectionKey(account.assignment) || busyUser === account.id}
+                                  title="change user role"
+                                  aria-label={`change for ${user.username}`}
+                                >
+                                  {busyUser === account.id ?  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M6,14q-0.82,0-1.41-0.59T4,12t0.59-1.41T6,10q0.83,0 1.41,0.59Q8,11.18 8,12T7.41,13.41T6,14Zm6,0q-0.82,0-1.41-0.59T10,12t0.59-1.41T12,10t1.41,0.59Q14,11.18 14,12t-0.59,1.41T12,14Zm6,0q-0.82,0-1.41-0.59T16,12t0.59-1.41T18,10t1.41,0.59Q20,11.18 20,12t-0.59,1.41T18,14Z"/></svg> :  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M9.55,15.15l8.48-8.48q0.3-0.3 0.7-0.3t0.7,0.3q0.3,0.3 0.3,0.71T19.43,8.1l-9.18,9.2q-0.3,0.3-0.7,0.3t-0.7-0.3L4.55,13q-0.3-0.3-0.29-0.71t0.31-0.71t0.71-0.3T6,11.58l3.55,3.58Z"/>
+                              </svg>}
+                                </button>
+                              </>
+                            ) : (
+                              <span className="whitespace-nowrap text-xs text-muted-foreground">Waiting for Stalwart account</span>
+                            )}
+                            {user.cryptpad && (
+                              <button
+                                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"
+                                onClick={() => void copyCryptPadKey(user)}
+                                disabled={copyingUser === user.key}
+                                title="Copy CryptPad public key"
+                                aria-label={`Copy CryptPad public key for ${user.username}`}
+                              >
+                                <KeyIcon />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <button className="flex h-10 w-full cursor-pointer items-center gap-2 border-0 border-t border-border bg-card px-5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void loadUsers()} disabled={loadingUsers}>
+            <span className="text-base">↻</span> Refresh list
+          </button>
+        </section>
+      </div>
+    </main>
+  );
+}
