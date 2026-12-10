@@ -1,0 +1,59 @@
+name: Dev Release Package Build
+
+on:
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js setup
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Dependencies installation
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Prepare standalone package
+        run: |
+          rm -rf standalone-pkg aurion-sso.zip temple-sso.zip
+          mkdir -p standalone-pkg/.next
+          cp -r .next/standalone/. standalone-pkg/
+          cp -r .next/static standalone-pkg/.next/static
+          if [ -d "public" ]; then
+            cp -r public standalone-pkg/public
+          fi
+          if [ -f ".env.example" ]; then
+            cp .env.example standalone-pkg/.env.example
+          fi
+
+      - name: Compress standalone files into a zip archive
+        run: |
+          cd standalone-pkg
+          zip -r ../temple-sso.zip .
+
+      - name: Create or update dev tag and release
+        run: |
+          gh release delete dev --yes --cleanup-tag || true
+          git tag -f dev HEAD
+          git push origin refs/tags/dev --force
+          gh release create dev temple-sso.zip \
+            --title "Dev Build (${GITHUB_SHA::7})" \
+            --notes "Automated build from \`dev\` at commit \`${GITHUB_SHA}\`." \
+            --prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
