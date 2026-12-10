@@ -148,13 +148,21 @@ export default function Home() {
   const [stalwartFilter, setStalwartFilter] = useState<PresenceFilter>("all");
   const [cryptpadFilter, setCryptpadFilter] = useState<PresenceFilter>("all");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const COLLAPSED_COUNT = 5;
 
+  const normalizedSearch = search.trim().toLowerCase();
   const filtersActive =
-    ldapFilter !== "all" || stalwartFilter !== "all" || cryptpadFilter !== "all" || roleFilter !== "all";
+    ldapFilter !== "all" || stalwartFilter !== "all" || cryptpadFilter !== "all" || roleFilter !== "all" || normalizedSearch !== "" ;
 
   const visibleUsers = useMemo(() => {
     const filtered = users.filter(
       (user) =>
+        (normalizedSearch === "" ||
+          [user.displayName, user.username, user.email ?? ""].some((value) =>
+            value.toLowerCase().includes(normalizedSearch),
+          )) &&
         matchesPresence(ldapFilter, user.inLdap) &&
         matchesPresence(stalwartFilter, !!user.stalwart) &&
         matchesPresence(cryptpadFilter, !!user.cryptpad) &&
@@ -171,7 +179,10 @@ export default function Home() {
       const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
       return sortKey === "created-asc" ? diff : -diff;
     });
-  }, [users, sortKey, ldapFilter, stalwartFilter, cryptpadFilter, roleFilter]);
+  }, [users, sortKey, normalizedSearch, ldapFilter, stalwartFilter, cryptpadFilter, roleFilter]);
+
+  const displayedUsers = expanded ? visibleUsers : visibleUsers.slice(0, COLLAPSED_COUNT);
+  const hiddenCount = visibleUsers.length - displayedUsers.length;
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -534,6 +545,16 @@ export default function Home() {
 
           {!loadingUsers && users.length > 0 && (
             <div className="flex flex-wrap items-end gap-3 border-b border-border px-4 py-3 sm:px-6">
+              <label className="grid min-w-48 flex-1 gap-1 text-xs font-semibold text-foreground">
+                Search
+                <input
+                  type="search"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
+                  placeholder="Name, username or email…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
               <label className="grid gap-1 text-xs font-semibold text-foreground">
                 Sort by
                 <select className={selectClass} value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
@@ -577,6 +598,7 @@ export default function Home() {
                   className={linkButtonClass}
                   onClick={() => {
                     setLdapFilter("all");
+                    setSearch("");
                     setStalwartFilter("all");
                     setCryptpadFilter("all");
                     setRoleFilter("all");
@@ -603,7 +625,7 @@ export default function Home() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleUsers.map((user) => {
+                  {displayedUsers.map((user) => {
                     const account = user.stalwart;
                     const selected = account
                       ? drafts[account.id] ?? selectionKey(account.assignment)
@@ -677,8 +699,18 @@ export default function Home() {
               </table>
             </div>
           )}
+          {!loadingUsers && visibleUsers.length > COLLAPSED_COUNT && (
+            <button
+              type="button"
+              className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 border-0 border-t border-border bg-card px-5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-info"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+            >
+              {expanded ? "Show less" : `Show all (${hiddenCount} more)`}
+            </button>
+          )}
           <button className="flex h-10 w-full cursor-pointer items-center gap-2 border-0 border-t border-border bg-card px-5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void loadUsers()} disabled={loadingUsers}>
-            <span className="text-base">↻</span> Refresh list
+             Refresh list
           </button>
         </section>
       </div>
@@ -866,7 +898,7 @@ export default function Home() {
             onClick={() => void loadChains()}
             disabled={loadingChains}
           >
-            <span className="text-base">↻</span> Refresh chains
+            Refresh chains
           </button>
         </section>
       </div>
