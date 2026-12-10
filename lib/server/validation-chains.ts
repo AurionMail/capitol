@@ -97,6 +97,12 @@ export async function disableValidationChain(id: string) {
   });
 }
 
+export async function enableValidationChain(id: string) {
+  return internalRequest<ValidationChain>(`/${encodeURIComponent(id)}/enable`, {
+    method: "PATCH",
+  });
+}
+
 export async function deleteValidationChain(id: string) {
   return internalRequest<null>(`/${encodeURIComponent(id)}`, {
     method: "DELETE",
