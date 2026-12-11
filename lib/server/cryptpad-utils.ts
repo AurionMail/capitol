@@ -247,10 +247,13 @@ function extractPublicKey(rawTarget: unknown): string | null {
   if (value.startsWith("[") && value.endsWith("]")) {
     value = value.slice(1, -1).trim();
   }
+
   const slashIndex = value.indexOf("/");
-  if (slashIndex !== -1) {
+  const atIndex = value.indexOf("@");
+  if (slashIndex !== -1 && atIndex !== -1 && atIndex < slashIndex) {
     value = value.slice(slashIndex + 1).trim();
   }
+
   return value.length > 0 ? value : null;
 }
 
