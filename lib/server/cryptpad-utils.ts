@@ -157,6 +157,8 @@ export function mergeCryptPadUsers(
   domain: string,
   activeCustomQuotas: Map<string, CryptPadQuotaInfo> = new Map(),
 ): MergedDirectoryUser[] {
+  console.log(activeCustomQuotas);
+  console.log(cryptPadUsers);
   const getQuotaForUser = (edPublic: string) => {
     const quota = activeCustomQuotas.get(canonicalKey(edPublic));
     return {
@@ -339,7 +341,7 @@ export async function readActiveCustomQuotas(
       activeByCanonicalKey.delete(normKey);
     }
   }
-
+  console.log(activeByCanonicalKey);
   return activeByCanonicalKey;
 }
 
