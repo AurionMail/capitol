@@ -22,6 +22,12 @@ type StalwartUser = {
   roleLabel: string;
 };
 
+type CryptPadQuotaInfo = {
+  limit: number | null;
+  plan?: string;
+  note?: string;
+};
+
 type DirectoryUser = {
   key: string;
   username: string;
@@ -29,7 +35,11 @@ type DirectoryUser = {
   email: string | null;
   inLdap: boolean;
   stalwart: StalwartUser | null;
-  cryptpad: { copyValue: string } | null;
+  cryptpad: {
+    copyValue: string;
+    hasCustomQuota?: boolean;
+    quota?: CryptPadQuotaInfo | null;
+  } | null;
   createdAt: string | null;
 };
 
@@ -71,6 +81,18 @@ function userRoleKeys(user: DirectoryUser): string[] {
     return Object.keys(assignment.roleIds ?? {}).map((id) => `role:${id}`);
   }
   return [assignment["@type"]];
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
 function matchesPresence(filter: PresenceFilter, present: boolean) {
@@ -644,7 +666,20 @@ export default function Home() {
                           <div className="flex items-center gap-2">
                             <StateDot label="LDAP" present={user.inLdap} />
                             <StateDot label="Stalwart" present={!!account} />
-                            <StateDot label="CryptPad" present={!!user.cryptpad} />
+                            {user.cryptpad?.hasCustomQuota ? (
+                              <span
+                                className="size-2.5 rounded-full bg-indigo-500"
+                                title={
+                                  user.cryptpad.quota?.limit != null
+                                    ? `CryptPad: custom quota (${formatBytes(user.cryptpad.quota.limit)})`
+                                    : "CryptPad: custom quota"
+                                }
+                                role="img"
+                                aria-label="CryptPad: custom quota"
+                              />
+                            ) : (
+                              <StateDot label="CryptPad" present={!!user.cryptpad} />
+                            )}
                           </div>
                         </td>
                         <td className={`${tdClass} pr-5`}>

@@ -3,6 +3,7 @@ import "server-only";
 import type { LdapUser } from "@/lib/server/ldap";
 import type { StalwartUser } from "@/lib/server/stalwart";
 import {
+  CryptPadQuotaInfo,
   mergeCryptPadUsers,
   type CryptPadUserRecord,
 } from "@/lib/server/cryptpad-utils";
@@ -49,6 +50,7 @@ export function mergeDirectoryUsers(
   stalwartUsers: StalwartUser[],
   cryptPadUsers: CryptPadUserRecord[],
   cryptPadDomain: string,
+  cryptpadActiveCustomQuotas: Map<string, CryptPadQuotaInfo>
 ): DirectoryUser[] {
   const ldapIndex = indexBy(ldapUsers, (user, field) => {
     if (field === "username") return user.username;
@@ -122,5 +124,5 @@ export function mergeDirectoryUsers(
     });
   }
 
-  return mergeCryptPadUsers(rows, cryptPadUsers, cryptPadDomain);
+  return mergeCryptPadUsers(rows, cryptPadUsers, cryptPadDomain, cryptpadActiveCustomQuotas);
 }
