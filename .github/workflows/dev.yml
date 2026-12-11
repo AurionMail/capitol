@@ -30,7 +30,7 @@ jobs:
 
       - name: Prepare standalone package
         run: |
-          rm -rf standalone-pkg aurion-sso.zip temple-sso.zip
+          rm -rf standalone-pkg aurion-capitol.zip
           mkdir -p standalone-pkg/.next
           cp -r .next/standalone/. standalone-pkg/
           cp -r .next/static standalone-pkg/.next/static
@@ -44,14 +44,14 @@ jobs:
       - name: Compress standalone files into a zip archive
         run: |
           cd standalone-pkg
-          zip -r ../temple-sso.zip .
+          zip -r ../aurion-capitol.zip .
 
       - name: Create or update dev tag and release
         run: |
           gh release delete dev --yes --cleanup-tag || true
           git tag -f dev HEAD
           git push origin refs/tags/dev --force
-          gh release create dev temple-sso.zip \
+          gh release create dev aurion-capitol.zip \
             --title "Dev Build (${GITHUB_SHA::7})" \
             --notes "Automated build from \`dev\` at commit \`${GITHUB_SHA}\`." \
             --prerelease

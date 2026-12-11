@@ -2,7 +2,7 @@ Go to hydra directory and run
 ```
 /hydra create oauth2-client \
   --endpoint http://127.0.0.1:4445 \
-  --id temple2 \
+  --id aurion_capitol \
   --name "AurionMail Admin Console" \
   --secret "replace-with-your-oidc-client-secret" \
   --access-token-strategy jwt \

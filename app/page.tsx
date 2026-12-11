@@ -464,9 +464,9 @@ export default function Home() {
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-bg px-4 pb-6 text-foreground sm:px-6 sm:pb-8 lg:px-12 lg:pb-9">
       <header className="flex h-16 items-center justify-between border-b border-border sm:h-20">
-        <Link className="flex items-center gap-3 text-sm font-medium tracking-widest text-foreground no-underline" href="/" aria-label="Aurion Temple home">
+        <Link className="flex items-center gap-3 text-sm font-medium tracking-widest text-foreground no-underline" href="/" aria-label="Aurion Capitol home">
           <span className="grid size-8 place-items-center rounded-lg bg-primary font-sans text-lg font-extrabold text-primary-foreground">A</span>
-          <span>AURION <b>TEMPLE</b></span>
+          <span>Aurion <b>Capitol</b></span>
         </Link>
         <div className="flex items-center">
           <form action="/api/auth/logout" method="post">
