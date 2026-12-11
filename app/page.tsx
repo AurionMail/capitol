@@ -737,7 +737,7 @@ export default function Home() {
                 className={inputClass}
                 name="validation_chain"
                 required
-                placeholder="e.g. PARTNER-2026-VIP"
+                placeholder="Your awesome code"
               />
             </label>
 
