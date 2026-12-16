@@ -275,32 +275,6 @@ export default function Home() {
     };
   }, []);
 
-  async function createUser(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setFormBusy(true);
-    setMessage("");
-    setError("");
-
-    const payload = Object.fromEntries(new FormData(form).entries());
-    try {
-      const response = await fetch("/api/ldap/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Unable to create the LDAP user.");
-      form.reset();
-      setMessage("LDAP user created.");
-      await loadUsers();
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Unable to create the LDAP user.");
-    } finally {
-      setFormBusy(false);
-    }
-  }
-
   async function saveRole(user: StalwartUser) {
     const key = drafts[user.id];
     if (!key) return;
@@ -504,54 +478,8 @@ export default function Home() {
         </div>
       )}
 
-      <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
-        <section className={cardClass}>
-          <div className={cardHeaderClass}>
-            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning/10 text-2xl text-warning">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M18,11H16q-0.42,0-0.71-0.29Q15,10.43 15,10q0-0.43 0.29-0.71T16,9h2V7q0-0.43 0.29-0.71T19,6t0.71,0.29T20,7V9h2q0.43,0 0.71,0.29T23,10t-0.29,0.71T22,11H20v2q0,0.42-0.29,0.71T19,14t-0.71-0.29Q18,13.43 18,13V11ZM6.18,10.83Q5,9.65 5,8T6.18,5.18T9,4t2.83,1.18T13,8t-1.17,2.82T9,12T6.18,10.83ZM1,18V17.2q0-0.85 0.44-1.56q0.44-0.71 1.16-1.09q1.55-0.78 3.15-1.16T9,13t3.25,0.39t3.15,1.16q0.72,0.38 1.16,1.09T17,17.2V18q0,0.82-0.59,1.41T15,20H3q-0.82,0-1.41-0.59T1,18Z" /></svg>
-            </div>
-            <div>
-              <h2 className="m-0 text-base font-bold tracking-tight">Create an Aurion user</h2>
-              <p className="mt-1 mb-0 text-xs text-muted-foreground">This create a LDAP user to the configured organizational unit.</p>
-            </div>
-          </div>
-
-          <form onSubmit={createUser} className="grid gap-4 p-4 sm:p-6">
-            <label className={labelClass}>
-              Username
-              <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
-              <input className={inputClass} name="username" maxLength={64} placeholder="e.g. jane.doe" autoComplete="username" />
-            </label>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3">
-              <label className={labelClass}>
-                First name
-                <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
-                <input className={inputClass} name="firstName" maxLength={100} placeholder="Jane" autoComplete="given-name" />
-              </label>
-              <label className={labelClass}>
-                Last name
-                <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
-                <input className={inputClass} name="lastName" maxLength={100} placeholder="Doe" autoComplete="family-name" />
-              </label>
-            </div>
-            <label className={labelClass}>
-              <span className="flex items-center justify-between">
-                Email address
-              </span>
-              <input className={inputClass} name="email" type="email" required maxLength={254} placeholder="jane.doe@example.com" autoComplete="email" />
-            </label>
-            <label className={labelClass}>
-              Password
-              <input className={inputClass} name="password" type="password" required minLength={8} autoComplete="new-password" />
-              <small className="text-xs font-normal text-muted-foreground">At least 8 characters.</small>
-            </label>
-            <button className="mt-1 flex h-10 cursor-pointer items-center justify-center gap-3 rounded-md border-0 bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50" type="submit" disabled={formBusy}>
-              {formBusy ? "Creating…" : "Create account"}
-            </button>
-          </form>
-        </section>
-
-        <section className={`${cardClass} overflow-hidden lg:col-span-2`}>
+      <div className="mt-5 grid grid-cols-1 items-start gap-5">
+        <section className={`${cardClass} overflow-hidden`}>
           <div className={cardHeaderClass}>
             <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-destructive/10 text-xl text-destructive">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M5.85,17.1q1.27-0.98 2.85-1.54T12,15t3.3,0.56t2.85,1.54q0.88-1.03 1.36-2.33T20,12q0-3.33-2.34-5.66T12,4Q8.68,4 6.34,6.34T4,12q0,1.47 0.49,2.78q0.49,1.3 1.36,2.33Zm3.66-5.11Q8.5,10.98 8.5,9.5q0-1.48 1.01-2.49T12,6t2.49,1.01T15.5,9.5t-1.01,2.49T12,13q-1.47,0-2.49-1.01ZM12,22q-2.07,0-3.9-0.79q-1.82-0.79-3.17-2.14Q3.58,17.73 2.79,15.9T2,12Q2,9.92 2.79,8.1Q3.58,6.27 4.93,4.93Q6.28,3.57 8.1,2.79Q9.93,2 12,2t3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Z" /></svg>
