@@ -9,6 +9,8 @@ import {
   type DiagnosticContext,
 } from "@/lib/server/diagnostics";
 import {
+  CryptPadQuotaInfo,
+  readActiveCustomQuotas,
   scanCryptPadUserDirectory,
   type CryptPadUserRecord,
 } from "@/lib/server/cryptpad-utils";
@@ -29,17 +31,19 @@ function configuration() {
     throw new ServiceError("CRYPTPAD_DOMAIN must be a valid host name.", 503);
   }
 
+  const rootDir = resolve(configuredDataDirectory);
   return {
-    usersDirectory: join(resolve(configuredDataDirectory), "data", "users"),
+    usersDirectory: join(rootDir, "data", "users"),
+    decreeFilePath: join(rootDir, "decrees", "decree.ndjson"),
     domain: domain.toLocaleLowerCase("en-US"),
   };
 }
 
 export async function listCryptPadUsers(
   context: DiagnosticContext = createDiagnosticContext("cryptpad.users.list"),
-): Promise<{ users: CryptPadUserRecord[]; domain: string }> {
+): Promise<{ users: CryptPadUserRecord[]; domain: string, activeCustomQuotas: Map<string, CryptPadQuotaInfo> }> {
   const startedAt = Date.now();
-  const { usersDirectory, domain } = configuration();
+  const { usersDirectory, decreeFilePath, domain } = configuration();
   logDiagnostic(context, "cryptpad.storage.scan_started");
 
   let scan;
@@ -78,5 +82,6 @@ export async function listCryptPadUsers(
     durationMs: Date.now() - startedAt,
     result: "success",
   });
-  return { users: scan.users, domain };
+  const activeCustomQuotas = await readActiveCustomQuotas(decreeFilePath);
+  return { users: scan.users, domain, activeCustomQuotas };
 }

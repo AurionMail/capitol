@@ -22,6 +22,12 @@ type StalwartUser = {
   roleLabel: string;
 };
 
+type CryptPadQuotaInfo = {
+  limit: number | null;
+  plan?: string;
+  note?: string;
+};
+
 type DirectoryUser = {
   key: string;
   username: string;
@@ -29,7 +35,11 @@ type DirectoryUser = {
   email: string | null;
   inLdap: boolean;
   stalwart: StalwartUser | null;
-  cryptpad: { copyValue: string } | null;
+  cryptpad: {
+    copyValue: string;
+    hasCustomQuota?: boolean;
+    quota?: CryptPadQuotaInfo | null;
+  } | null;
   createdAt: string | null;
 };
 
@@ -71,6 +81,18 @@ function userRoleKeys(user: DirectoryUser): string[] {
     return Object.keys(assignment.roleIds ?? {}).map((id) => `role:${id}`);
   }
   return [assignment["@type"]];
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
 function matchesPresence(filter: PresenceFilter, present: boolean) {
@@ -148,13 +170,21 @@ export default function Home() {
   const [stalwartFilter, setStalwartFilter] = useState<PresenceFilter>("all");
   const [cryptpadFilter, setCryptpadFilter] = useState<PresenceFilter>("all");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const COLLAPSED_COUNT = 5;
 
+  const normalizedSearch = search.trim().toLowerCase();
   const filtersActive =
-    ldapFilter !== "all" || stalwartFilter !== "all" || cryptpadFilter !== "all" || roleFilter !== "all";
+    ldapFilter !== "all" || stalwartFilter !== "all" || cryptpadFilter !== "all" || roleFilter !== "all" || normalizedSearch !== "" ;
 
   const visibleUsers = useMemo(() => {
     const filtered = users.filter(
       (user) =>
+        (normalizedSearch === "" ||
+          [user.displayName, user.username, user.email ?? ""].some((value) =>
+            value.toLowerCase().includes(normalizedSearch),
+          )) &&
         matchesPresence(ldapFilter, user.inLdap) &&
         matchesPresence(stalwartFilter, !!user.stalwart) &&
         matchesPresence(cryptpadFilter, !!user.cryptpad) &&
@@ -171,7 +201,10 @@ export default function Home() {
       const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
       return sortKey === "created-asc" ? diff : -diff;
     });
-  }, [users, sortKey, ldapFilter, stalwartFilter, cryptpadFilter, roleFilter]);
+  }, [users, sortKey, normalizedSearch, ldapFilter, stalwartFilter, cryptpadFilter, roleFilter]);
+
+  const displayedUsers = expanded ? visibleUsers : visibleUsers.slice(0, COLLAPSED_COUNT);
+  const hiddenCount = visibleUsers.length - displayedUsers.length;
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
@@ -241,32 +274,6 @@ export default function Home() {
       active = false;
     };
   }, []);
-
-  async function createUser(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setFormBusy(true);
-    setMessage("");
-    setError("");
-
-    const payload = Object.fromEntries(new FormData(form).entries());
-    try {
-      const response = await fetch("/api/ldap/users", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Unable to create the LDAP user.");
-      form.reset();
-      setMessage("LDAP user created.");
-      await loadUsers();
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Unable to create the LDAP user.");
-    } finally {
-      setFormBusy(false);
-    }
-  }
 
   async function saveRole(user: StalwartUser) {
     const key = drafts[user.id];
@@ -392,6 +399,32 @@ export default function Home() {
     }
   }
 
+  async function handleEnableChain(chain: ValidationChain) {
+    setBusyChainId(chain.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(`/api/validation-chains/${encodeURIComponent(chain.id)}/enable`, {
+        method: "PATCH",
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error ?? "Unable to enable the validation chain.");
+      }
+      setMessage(`Validation chain "${chain.validation_chain}" enabled.`);
+      await loadChains();
+    } catch (enableError) {
+      setError(
+        enableError instanceof Error
+          ? enableError.message
+          : "Unable to enable the validation chain.",
+      );
+    } finally {
+      setBusyChainId(null);
+    }
+  }
+
   async function handleDeleteChain(chain: ValidationChain) {
     setBusyChainId(chain.id);
     setError("");
@@ -427,9 +460,9 @@ export default function Home() {
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-bg px-4 pb-6 text-foreground sm:px-6 sm:pb-8 lg:px-12 lg:pb-9">
       <header className="flex h-16 items-center justify-between border-b border-border sm:h-20">
-        <Link className="flex items-center gap-3 text-sm font-medium tracking-widest text-foreground no-underline" href="/" aria-label="Aurion Temple home">
+        <Link className="flex items-center gap-3 text-sm font-medium tracking-widest text-foreground no-underline" href="/" aria-label="Aurion Capitol home">
           <span className="grid size-8 place-items-center rounded-lg bg-primary font-sans text-lg font-extrabold text-primary-foreground">A</span>
-          <span>AURION <b>TEMPLE</b></span>
+          <span>Aurion <b>Capitol</b></span>
         </Link>
         <div className="flex items-center">
           <form action="/api/auth/logout" method="post">
@@ -445,54 +478,8 @@ export default function Home() {
         </div>
       )}
 
-      <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
-        <section className={cardClass}>
-          <div className={cardHeaderClass}>
-            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning/10 text-2xl text-warning">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M18,11H16q-0.42,0-0.71-0.29Q15,10.43 15,10q0-0.43 0.29-0.71T16,9h2V7q0-0.43 0.29-0.71T19,6t0.71,0.29T20,7V9h2q0.43,0 0.71,0.29T23,10t-0.29,0.71T22,11H20v2q0,0.42-0.29,0.71T19,14t-0.71-0.29Q18,13.43 18,13V11ZM6.18,10.83Q5,9.65 5,8T6.18,5.18T9,4t2.83,1.18T13,8t-1.17,2.82T9,12T6.18,10.83ZM1,18V17.2q0-0.85 0.44-1.56q0.44-0.71 1.16-1.09q1.55-0.78 3.15-1.16T9,13t3.25,0.39t3.15,1.16q0.72,0.38 1.16,1.09T17,17.2V18q0,0.82-0.59,1.41T15,20H3q-0.82,0-1.41-0.59T1,18Z" /></svg>
-            </div>
-            <div>
-              <h2 className="m-0 text-base font-bold tracking-tight">Create an Aurion user</h2>
-              <p className="mt-1 mb-0 text-xs text-muted-foreground">This create a LDAP user to the configured organizational unit.</p>
-            </div>
-          </div>
-
-          <form onSubmit={createUser} className="grid gap-4 p-4 sm:p-6">
-            <label className={labelClass}>
-              Username
-              <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
-              <input className={inputClass} name="username" maxLength={64} placeholder="e.g. jane.doe" autoComplete="username" />
-            </label>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3">
-              <label className={labelClass}>
-                First name
-                <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
-                <input className={inputClass} name="firstName" maxLength={100} placeholder="Jane" autoComplete="given-name" />
-              </label>
-              <label className={labelClass}>
-                Last name
-                <span className="text-xs font-normal tracking-wider text-muted-foreground">OPTIONAL</span>
-                <input className={inputClass} name="lastName" maxLength={100} placeholder="Doe" autoComplete="family-name" />
-              </label>
-            </div>
-            <label className={labelClass}>
-              <span className="flex items-center justify-between">
-                Email address
-              </span>
-              <input className={inputClass} name="email" type="email" required maxLength={254} placeholder="jane.doe@example.com" autoComplete="email" />
-            </label>
-            <label className={labelClass}>
-              Password
-              <input className={inputClass} name="password" type="password" required minLength={8} autoComplete="new-password" />
-              <small className="text-xs font-normal text-muted-foreground">At least 8 characters.</small>
-            </label>
-            <button className="mt-1 flex h-10 cursor-pointer items-center justify-center gap-3 rounded-md border-0 bg-primary text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50" type="submit" disabled={formBusy}>
-              {formBusy ? "Creating…" : "Create account"}
-            </button>
-          </form>
-        </section>
-
-        <section className={`${cardClass} overflow-hidden lg:col-span-2`}>
+      <div className="mt-5 grid grid-cols-1 items-start gap-5">
+        <section className={`${cardClass} overflow-hidden`}>
           <div className={cardHeaderClass}>
             <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-destructive/10 text-xl text-destructive">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M5.85,17.1q1.27-0.98 2.85-1.54T12,15t3.3,0.56t2.85,1.54q0.88-1.03 1.36-2.33T20,12q0-3.33-2.34-5.66T12,4Q8.68,4 6.34,6.34T4,12q0,1.47 0.49,2.78q0.49,1.3 1.36,2.33Zm3.66-5.11Q8.5,10.98 8.5,9.5q0-1.48 1.01-2.49T12,6t2.49,1.01T15.5,9.5t-1.01,2.49T12,13q-1.47,0-2.49-1.01ZM12,22q-2.07,0-3.9-0.79q-1.82-0.79-3.17-2.14Q3.58,17.73 2.79,15.9T2,12Q2,9.92 2.79,8.1Q3.58,6.27 4.93,4.93Q6.28,3.57 8.1,2.79Q9.93,2 12,2t3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Z" /></svg>
@@ -508,6 +495,16 @@ export default function Home() {
 
           {!loadingUsers && users.length > 0 && (
             <div className="flex flex-wrap items-end gap-3 border-b border-border px-4 py-3 sm:px-6">
+              <label className="grid min-w-48 flex-1 gap-1 text-xs font-semibold text-foreground">
+                Search
+                <input
+                  type="search"
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20"
+                  placeholder="Name, username or email…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
               <label className="grid gap-1 text-xs font-semibold text-foreground">
                 Sort by
                 <select className={selectClass} value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
@@ -551,6 +548,7 @@ export default function Home() {
                   className={linkButtonClass}
                   onClick={() => {
                     setLdapFilter("all");
+                    setSearch("");
                     setStalwartFilter("all");
                     setCryptpadFilter("all");
                     setRoleFilter("all");
@@ -577,7 +575,7 @@ export default function Home() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleUsers.map((user) => {
+                  {displayedUsers.map((user) => {
                     const account = user.stalwart;
                     const selected = account
                       ? drafts[account.id] ?? selectionKey(account.assignment)
@@ -596,7 +594,20 @@ export default function Home() {
                           <div className="flex items-center gap-2">
                             <StateDot label="LDAP" present={user.inLdap} />
                             <StateDot label="Stalwart" present={!!account} />
-                            <StateDot label="CryptPad" present={!!user.cryptpad} />
+                            {user.cryptpad?.hasCustomQuota ? (
+                              <span
+                                className="size-2.5 rounded-full bg-indigo-500"
+                                title={
+                                  user.cryptpad.quota?.limit != null
+                                    ? `CryptPad: custom quota (${formatBytes(user.cryptpad.quota.limit)})`
+                                    : "CryptPad: custom quota"
+                                }
+                                role="img"
+                                aria-label="CryptPad: custom quota"
+                              />
+                            ) : (
+                              <StateDot label="CryptPad" present={!!user.cryptpad} />
+                            )}
                           </div>
                         </td>
                         <td className={`${tdClass} pr-5`}>
@@ -651,8 +662,18 @@ export default function Home() {
               </table>
             </div>
           )}
+          {!loadingUsers && visibleUsers.length > COLLAPSED_COUNT && (
+            <button
+              type="button"
+              className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 border-0 border-t border-border bg-card px-5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-info"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+            >
+              {expanded ? "Show less" : `Show all (${hiddenCount} more)`}
+            </button>
+          )}
           <button className="flex h-10 w-full cursor-pointer items-center gap-2 border-0 border-t border-border bg-card px-5 text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50" onClick={() => void loadUsers()} disabled={loadingUsers}>
-            <span className="text-base">↻</span> Refresh list
+             Refresh list
           </button>
         </section>
       </div>
@@ -662,7 +683,7 @@ export default function Home() {
         <section className={cardClass}>
           <div className={cardHeaderClass}>
             <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-info/10 text-sm font-bold text-info">
-              VC
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M11,13v3q0,0.43 0.29,0.71T12,17t0.71-0.29Q13,16.43 13,16V13h3q0.43,0 0.71-0.29Q17,12.43 17,12t-0.29-0.71T16,11H13V8q0-0.43-0.29-0.71T12,7T11.29,7.29T11,8v3H8q-0.42,0-0.71,0.29T7,12t0.29,0.71T8,13h3ZM5,21q-0.83,0-1.41-0.59T3,19V5Q3,4.17 3.59,3.59T5,3H19q0.83,0 1.41,0.59T21,5V19q0,0.82-0.59,1.41T19,21H5Z"/></svg>
             </div>
             <div>
               <h2 className="m-0 text-base font-bold tracking-tight">Create validation chain</h2>
@@ -679,7 +700,7 @@ export default function Home() {
                 className={inputClass}
                 name="validation_chain"
                 required
-                placeholder="e.g. PARTNER-2026-VIP"
+                placeholder="Your awesome code"
               />
             </label>
 
@@ -729,13 +750,13 @@ export default function Home() {
         <section className={`${cardClass} overflow-hidden lg:col-span-2`}>
           <div className={cardHeaderClass}>
             <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-warning/10 text-sm font-bold text-warning">
-              #
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M7,17q-2.07,0-3.54-1.46T2,12Q2,9.92 3.46,8.46T7,7h3q0.43,0 0.71,0.29T11,8q0,0.42-0.29,0.71T10,9H7Q5.75,9 4.88,9.88T4,12t0.88,2.13T7,15h3q0.43,0 0.71,0.29T11,16t-0.29,0.71T10,17H7Zm2-4q-0.42,0-0.71-0.29Q8,12.43 8,12t0.29-0.71Q8.58,11 9,11h6q0.43,0 0.71,0.29T16,12t-0.29,0.71T15,13H9Zm5,4q-0.42,0-0.71-0.29Q13,16.43 13,16t0.29-0.71T14,15h3q1.25,0 2.13-0.88T20,12T19.13,9.88T17,9H14q-0.42,0-0.71-0.29T13,8q0-0.43 0.29-0.71T14,7h3q2.07,0 3.54,1.46T22,12t-1.46,3.54T17,17H14Z"/></svg>
             </div>
             <div className="flex flex-1 items-center justify-between">
               <div>
                 <h2 className="m-0 text-base font-bold tracking-tight">Validation chains</h2>
                 <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                  Ordered by creation date descending. Disabling sets enabled to false.
+                  Ordered by creation date descending.
                 </p>
               </div>
               {!loadingChains && (
@@ -798,21 +819,31 @@ export default function Home() {
                         </td>
                         <td className={`${tdClass} pr-5`}>
                           <div className="flex items-center gap-2">
+                            {chain.enabled ? 
                             <button
                               type="button"
-                              className="h-8 cursor-pointer rounded-md border border-input bg-background px-2.5 text-xs font-semibold text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:disabled:bg-transparent hover:disabled:text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"
                               disabled={!chain.enabled || isBusy}
                               onClick={() => void handleDisableChain(chain)}
                             >
-                              {isBusy && chain.enabled ? "Disabling…" : "Disable"}
-                            </button>
+                              {isBusy ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M6,14q-0.82,0-1.41-0.59T4,12t0.59-1.41T6,10q0.83,0 1.41,0.59Q8,11.18 8,12T7.41,13.41T6,14Zm6,0q-0.82,0-1.41-0.59T10,12t0.59-1.41T12,10t1.41,0.59Q14,11.18 14,12t-0.59,1.41T12,14Zm6,0q-0.82,0-1.41-0.59T16,12t0.59-1.41T18,10t1.41,0.59Q20,11.18 20,12t-0.59,1.41T18,14Z" /></svg> : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M9,16h6q0.43,0 0.71-0.29T16,15V9q0-0.43-0.29-0.71T15,8H9Q8.58,8 8.29,8.29T8,9v6q0,0.42 0.29,0.71Q8.58,16 9,16Zm3,6q-2.07,0-3.9-0.79q-1.82-0.79-3.17-2.14Q3.58,17.73 2.79,15.9T2,12Q2,9.92 2.79,8.1Q3.58,6.27 4.93,4.93Q6.28,3.57 8.1,2.79Q9.93,2 12,2t3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Z"/></svg>}
+                            </button> :
                             <button
                               type="button"
-                              className="h-8 cursor-pointer rounded-md border border-destructive/30 bg-destructive/10 px-2.5 text-xs font-semibold text-destructive hover:bg-destructive/20 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:disabled:bg-transparent hover:disabled:text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"
+                              disabled={chain.enabled || isBusy}
+                              onClick={() => void handleEnableChain(chain)}
+                            >
+                              {isBusy ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M6,14q-0.82,0-1.41-0.59T4,12t0.59-1.41T6,10q0.83,0 1.41,0.59Q8,11.18 8,12T7.41,13.41T6,14Zm6,0q-0.82,0-1.41-0.59T10,12t0.59-1.41T12,10t1.41,0.59Q14,11.18 14,12t-0.59,1.41T12,14Zm6,0q-0.82,0-1.41-0.59T16,12t0.59-1.41T18,10t1.41,0.59Q20,11.18 20,12t-0.59,1.41T18,14Z" /></svg> : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M10.6,13.8L8.45,11.65q-0.28-0.27-0.7-0.27q-0.42,0-0.7,0.27q-0.28,0.28-0.28,0.7q0,0.42 0.28,0.7L9.9,15.9q0.3,0.3 0.7,0.3t0.7-0.3l5.65-5.65q0.28-0.28 0.28-0.7q0-0.42-0.28-0.7q-0.27-0.28-0.7-0.28t-0.7,0.28L10.6,13.8ZM12,22q-2.07,0-3.9-0.79q-1.82-0.79-3.17-2.14Q3.58,17.73 2.79,15.9T2,12Q2,9.92 2.79,8.1Q3.58,6.27 4.93,4.93Q6.28,3.57 8.1,2.79Q9.93,2 12,2t3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22Z"/></svg>}
+                            </button>
+                            }
+                            <button
+                              type="button"
+                              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:disabled:bg-transparent hover:disabled:text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"
                               disabled={isBusy}
                               onClick={() => void handleDeleteChain(chain)}
                             >
-                              {isBusy ? "Working…" : "Delete"}
+                              {isBusy ? <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M6,14q-0.82,0-1.41-0.59T4,12t0.59-1.41T6,10q0.83,0 1.41,0.59Q8,11.18 8,12T7.41,13.41T6,14Zm6,0q-0.82,0-1.41-0.59T10,12t0.59-1.41T12,10t1.41,0.59Q14,11.18 14,12t-0.59,1.41T12,14Zm6,0q-0.82,0-1.41-0.59T16,12t0.59-1.41T18,10t1.41,0.59Q20,11.18 20,12t-0.59,1.41T18,14Z" /></svg> : <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor"><path d="M7,21q-0.82,0-1.41-0.59T5,19V6Q4.58,6 4.29,5.71Q4,5.43 4,5T4.29,4.29T5,4H9Q9,3.57 9.29,3.29Q9.58,3 10,3h4q0.43,0 0.71,0.29T15,4h4q0.43,0 0.71,0.29T20,5T19.71,5.71T19,6V19q0,0.82-0.59,1.41T17,21H7Zm5-7.1l1.9,1.9q0.28,0.28 0.7,0.28t0.7-0.28q0.28-0.27 0.28-0.7T15.3,14.4l-1.9-1.9l1.9-1.9q0.28-0.28 0.28-0.7q0-0.42-0.28-0.7T14.6,8.92T13.9,9.2L12,11.1L10.1,9.2Q9.83,8.92 9.4,8.92T8.7,9.2T8.43,9.9q0,0.43 0.28,0.7l1.9,1.9L8.7,14.4q-0.28,0.28-0.28,0.7T8.7,15.8q0.27,0.28 0.7,0.28t0.7-0.28L12,13.9Z"/></svg>}
                             </button>
                           </div>
                         </td>
@@ -830,7 +861,7 @@ export default function Home() {
             onClick={() => void loadChains()}
             disabled={loadingChains}
           >
-            <span className="text-base">↻</span> Refresh chains
+            Refresh chains
           </button>
         </section>
       </div>

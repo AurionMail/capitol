@@ -93,29 +93,31 @@ export function logDiagnostic(
   level: "info" | "warn" | "error" = "info",
   fields: DiagnosticFields = {},
 ) {
-  const safeFields: Record<string, string | number> = {};
-  for (const [key, value] of Object.entries(fields)) {
-    if (!SAFE_FIELD_NAMES.has(key as keyof DiagnosticFields)) continue;
-    if (typeof value === "number" && Number.isFinite(value)) {
-      safeFields[key] = value;
-    } else if (typeof value === "string") {
-      const isEnum =
-        (key === "result" && ["success", "failure", "rejected"].includes(value)) ||
-        (key === "roleType" && ["User", "Admin", "Custom"].includes(value));
-      const isErrorMetadata =
-        (key === "errorCode" && /^[A-Z0-9_]{1,64}$/.test(value)) ||
-        (key === "oauthError" && /^[a-z][a-z0-9_]{0,63}$/.test(value));
-      if (isEnum || isErrorMetadata || SAFE_LABEL.test(value)) {
+  if(process.env.DEBUG == 'true'){
+    const safeFields: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (!SAFE_FIELD_NAMES.has(key as keyof DiagnosticFields)) continue;
+      if (typeof value === "number" && Number.isFinite(value)) {
         safeFields[key] = value;
+      } else if (typeof value === "string") {
+        const isEnum =
+          (key === "result" && ["success", "failure", "rejected"].includes(value)) ||
+          (key === "roleType" && ["User", "Admin", "Custom"].includes(value));
+        const isErrorMetadata =
+          (key === "errorCode" && /^[A-Z0-9_]{1,64}$/.test(value)) ||
+          (key === "oauthError" && /^[a-z][a-z0-9_]{0,63}$/.test(value));
+        if (isEnum || isErrorMetadata || SAFE_LABEL.test(value)) {
+          safeFields[key] = value;
+        }
       }
     }
-  }
 
-  console[level]("[app:diagnostic]", {
-    timestamp: new Date().toISOString(),
-    requestId: context.requestId,
-    operation: context.operation,
-    event: SAFE_LABEL.test(event) ? event : "unknown",
-    ...safeFields,
-  });
+    console[level]("[app:diagnostic]", {
+      timestamp: new Date().toISOString(),
+      requestId: context.requestId,
+      operation: context.operation,
+      event: SAFE_LABEL.test(event) ? event : "unknown",
+      ...safeFields,
+    });
+  }
 }

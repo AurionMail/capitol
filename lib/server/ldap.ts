@@ -16,14 +16,6 @@ function requiredEnv(name: string) {
   return value;
 }
 
-export type NewLdapUser = {
-  username: string;
-  firstName: string;
-  lastName: string;
-  email?: string;
-  password: string;
-};
-
 export type LdapUser = {
   username: string;
   firstName: string | null;
@@ -132,59 +124,6 @@ export async function listLdapUsers(
     });
     throw new ServiceError(
       "Unable to retrieve LDAP users. Check the connection, base DN, and service account permissions.",
-      502,
-    );
-  } finally {
-    await client.unbind();
-  }
-}
-
-export async function createLdapUser(
-  user: NewLdapUser,
-  context = createDiagnosticContext("ldap.create"),
-) {
-  const startedAt = Date.now();
-  logDiagnostic(context, "ldap.create.started");
-  const url = requiredEnv("LDAP_URL");
-
-  const client = new Client({
-    url,
-    timeout: 10_000,
-    connectTimeout: 5_000,
-  });
-
-  try {
-    await client.bind(
-      requiredEnv("LDAP_BIND_DN"),
-      requiredEnv("LDAP_BIND_PASSWORD"),
-    );
-    logDiagnostic(context, "ldap.bind.succeeded", "info", {
-      step: "create",
-      durationMs: Date.now() - startedAt,
-    });
-
-    const userDn = `uid=${user.username},${requiredEnv("LDAP_USERS_DN")}`;
-    await client.add(userDn, {
-      objectClass: ["top", "person", "organizationalPerson", "inetOrgPerson"],
-      uid: user.username,
-      cn: `${user.firstName} ${user.lastName}`.trim(),
-      sn: user.lastName,
-      givenName: user.firstName,
-      userPassword: user.password,
-      ...(user.email ? { mail: user.email } : {}),
-    });
-    logDiagnostic(context, "ldap.create.completed", "info", {
-      durationMs: Date.now() - startedAt,
-      result: "success",
-    });
-  } catch (error) { console.log(error);
-    logDiagnostic(context, "ldap.create.failed", "error", {
-      ...safeErrorFields(error),
-      durationMs: Date.now() - startedAt,
-      result: "failure",
-    });
-    throw new ServiceError(
-      "Unable to create the LDAP user. Check the target DN and service account permissions.",
       502,
     );
   } finally {

@@ -29,6 +29,7 @@ export async function GET() {
       stalwart.users,
       cryptPad.users,
       cryptPad.domain,
+      cryptPad.activeCustomQuotas,
     );
     const matchedUsers = users.filter((user) => user.inLdap && user.stalwart).length;
     logDiagnostic(context, "users.list.merged", "info", {
