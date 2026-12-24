@@ -8,6 +8,8 @@ export type StalwartRole = {
   name: string;
 };
 
+export type DashboardSection = "users" | "validation-chains";
+
 export type StalwartUser = {
   id: string;
   username: string;

@@ -11,6 +11,7 @@ import {
 } from "@/lib/client/directory/api";
 import { matchesPresence, selectionFromKey, userRoleKeys } from "@/lib/client/directory/helpers";
 import type {
+    DashboardSection,
   DirectoryUser,
   PresenceFilter,
   SortKey,
@@ -29,6 +30,7 @@ export function useDirectoryDashboard() {
   const [busyUser, setBusyUser] = useState<string | null>(null);
   const [copyingUser, setCopyingUser] = useState<string | null>(null);
   const [formBusy, setFormBusy] = useState(false);
+  const [activeSection, setActiveSection] = useState<DashboardSection>("users");
 
   // Validation chains state
   const [chains, setChains] = useState<ValidationChain[]>([]);
@@ -346,5 +348,7 @@ export function useDirectoryDashboard() {
     handleEnableChain,
     handleDeleteChain,
     clearFeedback,
+    activeSection,
+    setActiveSection,
   };
 }

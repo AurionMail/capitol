@@ -83,7 +83,7 @@ export function UsersCard({
   onRefresh,
 }: UsersCardProps) {
   return (
-    <div className="mt-5 grid grid-cols-1 items-start gap-5">
+    <div className=" grid grid-cols-1 items-start gap-5">
       <section className={`${cardClass} overflow-hidden`}>
         <div className={cardHeaderClass}>
           <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-destructive/10 text-xl text-destructive">
