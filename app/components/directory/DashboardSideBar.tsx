@@ -9,6 +9,8 @@ type DashboardSidebarProps = {
   chainsCount: number;
   loadingUsers: boolean;
   loadingChains: boolean;
+  loadingReservedNames: boolean;
+  reservedNamesCount: number;
 };
 
 const navItemBase =
@@ -19,8 +21,10 @@ export function DashboardSidebar({
   onSelectSection,
   usersCount,
   chainsCount,
+  reservedNamesCount,
   loadingUsers,
   loadingChains,
+  loadingReservedNames,
 }: DashboardSidebarProps) {
   return (
     <aside
@@ -85,6 +89,38 @@ export function DashboardSidebar({
               }`}
             >
               {chainsCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          aria-current={activeSection === "reserved-names" ? "page" : undefined}
+          onClick={() => {
+  console.log("[sidebar] click -> reserved-names");
+  onSelectSection("reserved-names");
+}}
+          className={`${navItemBase} ${
+            activeSection === "reserved-names"
+              ? "bg-primary text-primary-foreground"
+              : "bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground"
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-4 shrink-0" fill="currentColor">
+              <path d="M7,17q-2.07,0-3.54-1.46T2,12Q2,9.92 3.46,8.46T7,7h3q0.43,0 0.71,0.29T11,8q0,0.42-0.29,0.71T10,9H7Q5.75,9 4.88,9.88T4,12t0.88,2.13T7,15h3q0.43,0 0.71,0.29T11,16t-0.29,0.71T10,17H7Zm2-4q-0.42,0-0.71-0.29Q8,12.43 8,12t0.29-0.71Q8.58,11 9,11h6q0.43,0 0.71,0.29T16,12t-0.29,0.71T15,13H9Zm5,4q-0.42,0-0.71-0.29Q13,16.43 13,16t0.29-0.71T14,15h3q1.25,0 2.13-0.88T20,12T19.13,9.88T17,9H14q-0.42,0-0.71-0.29T13,8q0-0.43 0.29-0.71T14,7h3q2.07,0 3.54,1.46T22,12t-1.46,3.54T17,17H14Z" />
+            </svg>
+            <span>Reserved names</span>
+          </span>
+          {!loadingReservedNames && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                activeSection === "reserved-names"
+                  ? "bg-primary-foreground/20 text-primary-foreground"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              {reservedNamesCount}
             </span>
           )}
         </button>

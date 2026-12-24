@@ -2,6 +2,7 @@
 
 import { DashboardHeader } from "@/app/components/directory/DashboardHeader";
 import { DashboardSidebar } from "@/app/components/directory/DashboardSideBar";
+import { ReservedNamesSection } from "@/app/components/directory/ReservedNamesSection";
 import { UsersCard } from "@/app/components/directory/UsersCard";
 import { ValidationChainsSection } from "@/app/components/directory/ValidationChainSection";
 import { useDirectoryDashboard } from "@/app/hooks/useDirectoryDashboard";
@@ -43,17 +44,24 @@ export default function Home() {
     busyChainId,
     chainEnabledInitial,
     setChainEnabledInitial,
+    reservedNames,
+    loadingReservedNames,
+    reservedFormBusy,
+    busyReservedName,
     message,
     error,
     clearFeedback,
     loadUsers,
     loadChains,
+    loadReservedNames,
     saveRole,
     copyCryptPadKey,
     handleCreateChain,
     handleDisableChain,
     handleEnableChain,
     handleDeleteChain,
+    handleAddReservedName,
+    handleDeleteReservedName,
   } = useDirectoryDashboard();
 
   return (
@@ -66,12 +74,14 @@ export default function Home() {
           onSelectSection={setActiveSection}
           usersCount={users.length}
           chainsCount={chains.length}
+          reservedNamesCount={reservedNames.length}
           loadingUsers={loadingUsers}
           loadingChains={loadingChains}
+          loadingReservedNames={loadingReservedNames}
         />
 
         <div className="min-w-0">
-          {activeSection === "users" ? (
+          {activeSection === "users" && (
             <UsersCard
               users={users}
               displayedUsers={displayedUsers}
@@ -103,7 +113,9 @@ export default function Home() {
               onCopyCryptPadKey={copyCryptPadKey}
               onRefresh={loadUsers}
             />
-          ) : (
+          )}
+
+          {activeSection === "validation-chains" && (
             <ValidationChainsSection
               chains={chains}
               loadingChains={loadingChains}
@@ -116,6 +128,18 @@ export default function Home() {
               onEnableChain={handleEnableChain}
               onDeleteChain={handleDeleteChain}
               onRefreshChains={loadChains}
+            />
+          )}
+
+          {activeSection === "reserved-names" && (
+            <ReservedNamesSection
+              reservedNames={reservedNames}
+              loading={loadingReservedNames}
+              formBusy={reservedFormBusy}
+              busyUsername={busyReservedName}
+              onAdd={handleAddReservedName}
+              onDelete={handleDeleteReservedName}
+              onRefresh={loadReservedNames}
             />
           )}
         </div>

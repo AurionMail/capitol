@@ -8,7 +8,12 @@ export type StalwartRole = {
   name: string;
 };
 
-export type DashboardSection = "users" | "validation-chains";
+export type DashboardSection = "users" | "validation-chains" | "reserved-names";
+
+export type ReservedNameEntry = {
+  username: string;
+  line: number;
+};
 
 export type StalwartUser = {
   id: string;

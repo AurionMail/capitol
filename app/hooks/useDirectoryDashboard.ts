@@ -2,9 +2,12 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
+    addReservedName,
   createValidationChain,
+  deleteReservedName,
   deleteValidationChain,
   fetchDirectoryUsers,
+  fetchReservedNames,
   fetchValidationChains,
   patchStalwartUserRole,
   setValidationChainEnabled,
@@ -147,6 +150,22 @@ export function useDirectoryDashboard() {
       })
       .finally(() => {
         if (active) setLoadingChains(false);
+      });
+
+      void fetchReservedNames()
+      .then((items) => {
+        if (!active) return;
+        setReservedNames(items);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error ? loadError.message : "Unable to load reserved names.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingReservedNames(false);
       });
 
     return () => {
@@ -303,7 +322,67 @@ export function useDirectoryDashboard() {
     setMessage("");
   }, []);
 
+const [reservedNames, setReservedNames] = useState<string[]>([]);
+const [loadingReservedNames, setLoadingReservedNames] = useState(true);
+const [reservedFormBusy, setReservedFormBusy] = useState(false);
+const [busyReservedName, setBusyReservedName] = useState<string | null>(null);
+
+const loadReservedNames = useCallback(async () => {
+  setLoadingReservedNames(true);
+  setError("");
+  try {
+    const items = await fetchReservedNames();
+    setReservedNames(items);
+  } catch (loadError) {
+    setError(loadError instanceof Error ? loadError.message : "Unable to load reserved names.");
+  } finally {
+    setLoadingReservedNames(false);
+  }
+}, []);
+
+async function handleAddReservedName(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const username = String(new FormData(form).get("username") ?? "").trim();
+
+  setReservedFormBusy(true);
+  setError("");
+  setMessage("");
+  try {
+    const items = await addReservedName(username);
+    setReservedNames(items);
+    form.reset();
+    setMessage(`Reserved username "${username.toLowerCase()}" added.`);
+  } catch (addError) {
+    setError(addError instanceof Error ? addError.message : "Unable to add reserved username.");
+  } finally {
+    setReservedFormBusy(false);
+  }
+}
+
+async function handleDeleteReservedName(username: string) {
+  setBusyReservedName(username);
+  setError("");
+  setMessage("");
+  try {
+    const items = await deleteReservedName(username);
+    setReservedNames(items);
+    setMessage(`Reserved username "${username}" removed.`);
+  } catch (delError) {
+    setError(delError instanceof Error ? delError.message : "Unable to remove reserved username.");
+  } finally {
+    setBusyReservedName(null);
+  }
+}
+
   return {
+    handleDeleteReservedName,
+    handleAddReservedName,
+    loadReservedNames,
+    reservedNames,
+    loadingReservedNames,
+    reservedFormBusy,
+    busyReservedName,
     users,
     roles,
     drafts,

@@ -68,3 +68,31 @@ export async function deleteValidationChain(chainId: string): Promise<void> {
     throw new Error(errMsg);
   }
 }
+
+export async function fetchReservedNames(): Promise<string[]> {
+  const response = await fetch("/api/reserved-names", { cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? "Unable to load reserved names.");
+  return (data.items ?? []) as string[];
+}
+
+export async function addReservedName(username: string): Promise<string[]> {
+  const response = await fetch("/api/reserved-names", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? "Unable to add reserved username.");
+  return (data.items ?? []) as string[];
+}
+
+export async function deleteReservedName(username: string): Promise<string[]> {
+  const response = await fetch(
+    `/api/reserved-names?username=${encodeURIComponent(username)}`,
+    { method: "DELETE" },
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? "Unable to remove reserved username.");
+  return (data.items ?? []) as string[];
+}
