@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { AurionLogo } from "../Logo";
+import { AurionLogoDark } from "../LogoDark";
 
 type DashboardHeaderProps = {
   error: string;
@@ -17,8 +19,11 @@ export function DashboardHeader({ error, message, onClearFeedback }: DashboardHe
           href="/"
           aria-label="Aurion Capitol home"
         >
-          <span className="grid size-8 place-items-center rounded-lg bg-primary font-sans text-lg font-extrabold text-primary-foreground">
-            A
+          <span className="grid size-8 place-items-center dark:hidden">
+            <AurionLogo className="size-8" />
+          </span>
+          <span className=" size-8 place-items-center hidden dark:grid">
+            <AurionLogoDark className="size-8 " />
           </span>
           <span>
             Aurion <b>Capitol</b>
