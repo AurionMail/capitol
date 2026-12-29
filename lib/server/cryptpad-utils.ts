@@ -105,7 +105,7 @@ export function mergeCryptPadUsers(
         .find((entry) => entry !== undefined);
 
       if (!matched) {
-        return { ...user, cryptpad: null, state: "NO_ACCOUNT" };
+        return { ...user, cryptpad: null, state: "active" };
       }
 
       const localPart =  user.username;
