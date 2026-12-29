@@ -305,6 +305,11 @@ export function UsersCard({
                     account?.assignment["@type"] === "Custom" &&
                     Object.keys(account.assignment.roleIds ?? {}).length > 1;
 
+                  const roleDirty =
+                    account != null &&
+                    Boolean(drafts[account.id]) &&
+                    drafts[account.id] !== selectionKey(account.assignment);
+
                   const currentQuotaGb = account ? bytesToGbInput(account.maxDiskQuota) : "";
                   const draftQuotaGb = account
                     ? (quotaDrafts[account.id] ?? currentQuotaGb)
@@ -320,6 +325,20 @@ export function UsersCard({
                     account != null &&
                     !Number.isNaN(parsedDraftBytes) &&
                     parsedDraftBytes !== account.maxDiskQuota;
+
+                  const isSavingRow =
+                    account != null &&
+                    (busyUser === account.id || busyQuotaUser === account.id);
+
+                  async function handleSaveRowChanges() {
+                    if (!account) return;
+                    if (roleDirty) {
+                      await onSaveRole(account);
+                    }
+                    if (quotaDirty) {
+                      await onSaveDiskQuota(account, draftQuotaGb);
+                    }
+                  }
 
                   return (
                     <tr key={user.key}>
@@ -396,14 +415,6 @@ export function UsersCard({
                                 }
                               />
                               <span className="text-muted-foreground">GB</span>
-                              <button
-                                type="button"
-                                className="h-7 rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
-                                disabled={!quotaDirty || busyQuotaUser === account.id}
-                                onClick={() => void onSaveDiskQuota(account, draftQuotaGb)}
-                              >
-                                {busyQuotaUser === account.id ? "…" : "Save"}
-                              </button>
                             </div>
                           </div>
                         ) : (
@@ -447,16 +458,12 @@ export function UsersCard({
                               <button
                                 type="button"
                                 className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:disabled:bg-transparent hover:disabled:text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"
-                                onClick={() => void onSaveRole(account)}
-                                disabled={
-                                  !drafts[account.id] ||
-                                  drafts[account.id] === selectionKey(account.assignment) ||
-                                  busyUser === account.id
-                                }
-                                title="change user role"
-                                aria-label={`change for ${user.username}`}
+                                onClick={() => void handleSaveRowChanges()}
+                                disabled={(!roleDirty && !quotaDirty) || isSavingRow}
+                                title="Save role and quota changes"
+                                aria-label={`Save changes for ${user.username}`}
                               >
-                                {busyUser === account.id ? (
+                                {isSavingRow ? (
                                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" height="24px" width="24px" fill="currentColor">
                                     <path d="M6,14q-0.82,0-1.41-0.59T4,12t0.59-1.41T6,10q0.83,0 1.41,0.59Q8,11.18 8,12T7.41,13.41T6,14Zm6,0q-0.82,0-1.41-0.59T10,12t0.59-1.41T12,10t1.41,0.59Q14,11.18 14,12t-0.59,1.41T12,14Zm6,0q-0.82,0-1.41-0.59T16,12t0.59-1.41T18,10t1.41,0.59Q20,11.18 20,12t-0.59,1.41T18,14Z" />
                                   </svg>
