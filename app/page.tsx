@@ -1,80 +1,43 @@
 "use client";
 
+import { useCallback, useMemo, useState } from "react";
 import { DashboardHeader } from "@/app/components/directory/DashboardHeader";
 import { DashboardSidebar } from "@/app/components/directory/DashboardSideBar";
 import { ReservedNamesSection } from "@/app/components/directory/ReservedNamesSection";
 import { UsersCard } from "@/app/components/directory/UsersCard";
 import { ValidationChainsSection } from "@/app/components/directory/ValidationChainSection";
-import { useDirectoryDashboard } from "@/app/hooks/useDirectoryDashboard";
+import { useDirectoryUsers } from "@/app/hooks/useDirectoryUsers";
+import { useReservedNames } from "@/app/hooks/useReservedNames";
+import { useValidationChains } from "@/app/hooks/useValidationChains";
+import type { DashboardSection } from "@/app/types/directory";
 
 const COLLAPSED_COUNT = 5;
 
 export default function Home() {
-  const {
-    activeSection,
-    setActiveSection,
-    users,
-    visibleUsers,
-    displayedUsers,
-    hiddenCount,
-    roles,
-    drafts,
-    setDrafts,
-    loadingUsers,
-    busyUser,
-    copyingUser,
-    filtersActive,
-    search,
-    setSearch,
-    sortKey,
-    setSortKey,
-    ldapFilter,
-    setLdapFilter,
-    stalwartFilter,
-    setStalwartFilter,
-    cryptpadFilter,
-    setCryptpadFilter,
-    roleFilter,
-    setRoleFilter,
-    expanded,
-    setExpanded,
-    chains,
-    loadingChains,
-    chainFormBusy,
-    busyChainId,
-    chainEnabledInitial,
-    setChainEnabledInitial,
-    reservedNames,
-    loadingReservedNames,
-    reservedFormBusy,
-    busyReservedName,
-    message,
-    error,
-    clearFeedback,
-    loadUsers,
-    loadChains,
-    loadReservedNames,
-    saveRole,
-    copyCryptPadKey,
-    handleCreateChain,
-    handleDisableChain,
-    handleEnableChain,
-    handleDeleteChain,
-    handleAddReservedName,
-    handleDeleteReservedName,
-    quotaDrafts,
-    setQuotaDrafts,
-    selectedAccountIds,
-    toggleSelectAccount,
-    toggleSelectAllVisible,
-    clearSelectedAccounts,
-    bulkQuotaGb,
-    setBulkQuotaGb,
-    bulkQuotaBusy,
-    busyQuotaUser,
-    saveDiskQuota,
-    saveBulkDiskQuota,
-  } = useDirectoryDashboard();
+  const [activeSection, setActiveSection] = useState<DashboardSection>("users");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const clearFeedback = useCallback(() => {
+    setError("");
+    setMessage("");
+  }, []);
+
+  const feedback = useMemo(
+    () => ({
+      onMessage: (msg: string) => {
+        setError("");
+        setMessage(msg);
+      },
+      onError: setError,
+      onClear: clearFeedback,
+    }),
+    [clearFeedback],
+  );
+
+  const directory = useDirectoryUsers(feedback);
+  const validationChains = useValidationChains(feedback);
+  const reservedNamesHook = useReservedNames(feedback);
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl bg-bg px-4 pb-6 text-foreground sm:px-6 sm:pb-8 lg:px-12 lg:pb-9">
@@ -84,86 +47,86 @@ export default function Home() {
         <DashboardSidebar
           activeSection={activeSection}
           onSelectSection={setActiveSection}
-          usersCount={users.length}
-          chainsCount={chains.length}
-          reservedNamesCount={reservedNames.length}
-          loadingUsers={loadingUsers}
-          loadingChains={loadingChains}
-          loadingReservedNames={loadingReservedNames}
+          usersCount={directory.users.length}
+          chainsCount={validationChains.chains.length}
+          reservedNamesCount={reservedNamesHook.reservedNames.length}
+          loadingUsers={directory.loadingUsers}
+          loadingChains={validationChains.loadingChains}
+          loadingReservedNames={reservedNamesHook.loadingReservedNames}
         />
 
         <div className="min-w-0">
           {activeSection === "users" && (
             <UsersCard
-              users={users}
-              displayedUsers={displayedUsers}
-              visibleUsersCount={visibleUsers.length}
-              hiddenCount={hiddenCount}
+              users={directory.users}
+              displayedUsers={directory.displayedUsers}
+              visibleUsersCount={directory.visibleUsers.length}
+              hiddenCount={directory.hiddenCount}
               collapsedCount={COLLAPSED_COUNT}
-              roles={roles}
-              drafts={drafts}
-              setDrafts={setDrafts}
-              loadingUsers={loadingUsers}
-              busyUser={busyUser}
-              copyingUser={copyingUser}
-              filtersActive={filtersActive}
-              search={search}
-              setSearch={setSearch}
-              sortKey={sortKey}
-              setSortKey={setSortKey}
-              ldapFilter={ldapFilter}
-              setLdapFilter={setLdapFilter}
-              stalwartFilter={stalwartFilter}
-              setStalwartFilter={setStalwartFilter}
-              cryptpadFilter={cryptpadFilter}
-              setCryptpadFilter={setCryptpadFilter}
-              roleFilter={roleFilter}
-              setRoleFilter={setRoleFilter}
-              expanded={expanded}
-              setExpanded={setExpanded}
-              onSaveRole={saveRole}
-              onCopyCryptPadKey={copyCryptPadKey}
-              onRefresh={loadUsers}
-              quotaDrafts={quotaDrafts}
-              setQuotaDrafts={setQuotaDrafts}
-              selectedAccountIds={selectedAccountIds}
-              onToggleSelectAccount={toggleSelectAccount}
-              onToggleSelectAllVisible={toggleSelectAllVisible}
-              onClearSelectedAccounts={clearSelectedAccounts}
-              bulkQuotaGb={bulkQuotaGb}
-              setBulkQuotaGb={setBulkQuotaGb}
-              bulkQuotaBusy={bulkQuotaBusy}
-              busyQuotaUser={busyQuotaUser}
-              onSaveDiskQuota={saveDiskQuota}
-              onSaveBulkDiskQuota={saveBulkDiskQuota}
+              roles={directory.roles}
+              drafts={directory.drafts}
+              setDrafts={directory.setDrafts}
+              loadingUsers={directory.loadingUsers}
+              busyUser={directory.busyUser}
+              copyingUser={directory.copyingUser}
+              filtersActive={directory.filtersActive}
+              search={directory.search}
+              setSearch={directory.setSearch}
+              sortKey={directory.sortKey}
+              setSortKey={directory.setSortKey}
+              ldapFilter={directory.ldapFilter}
+              setLdapFilter={directory.setLdapFilter}
+              stalwartFilter={directory.stalwartFilter}
+              setStalwartFilter={directory.setStalwartFilter}
+              cryptpadFilter={directory.cryptpadFilter}
+              setCryptpadFilter={directory.setCryptpadFilter}
+              roleFilter={directory.roleFilter}
+              setRoleFilter={directory.setRoleFilter}
+              expanded={directory.expanded}
+              setExpanded={directory.setExpanded}
+              onSaveRole={directory.saveRole}
+              onCopyCryptPadKey={directory.copyCryptPadKey}
+              onRefresh={directory.loadUsers}
+              quotaDrafts={directory.quotaDrafts}
+              setQuotaDrafts={directory.setQuotaDrafts}
+              selectedAccountIds={directory.selectedAccountIds}
+              onToggleSelectAccount={directory.toggleSelectAccount}
+              onToggleSelectAllVisible={directory.toggleSelectAllVisible}
+              onClearSelectedAccounts={directory.clearSelectedAccounts}
+              bulkQuotaGb={directory.bulkQuotaGb}
+              setBulkQuotaGb={directory.setBulkQuotaGb}
+              bulkQuotaBusy={directory.bulkQuotaBusy}
+              busyQuotaUser={directory.busyQuotaUser}
+              onSaveDiskQuota={directory.saveDiskQuota}
+              onSaveBulkDiskQuota={directory.saveBulkDiskQuota}
             />
           )}
 
           {activeSection === "validation-chains" && (
             <ValidationChainsSection
-              chains={chains}
-              loadingChains={loadingChains}
-              chainFormBusy={chainFormBusy}
-              busyChainId={busyChainId}
-              chainEnabledInitial={chainEnabledInitial}
-              setChainEnabledInitial={setChainEnabledInitial}
-              onCreateChain={handleCreateChain}
-              onDisableChain={handleDisableChain}
-              onEnableChain={handleEnableChain}
-              onDeleteChain={handleDeleteChain}
-              onRefreshChains={loadChains}
+              chains={validationChains.chains}
+              loadingChains={validationChains.loadingChains}
+              chainFormBusy={validationChains.chainFormBusy}
+              busyChainId={validationChains.busyChainId}
+              chainEnabledInitial={validationChains.chainEnabledInitial}
+              setChainEnabledInitial={validationChains.setChainEnabledInitial}
+              onCreateChain={validationChains.handleCreateChain}
+              onDisableChain={validationChains.handleDisableChain}
+              onEnableChain={validationChains.handleEnableChain}
+              onDeleteChain={validationChains.handleDeleteChain}
+              onRefreshChains={validationChains.loadChains}
             />
           )}
 
           {activeSection === "reserved-names" && (
             <ReservedNamesSection
-              reservedNames={reservedNames}
-              loading={loadingReservedNames}
-              formBusy={reservedFormBusy}
-              busyUsername={busyReservedName}
-              onAdd={handleAddReservedName}
-              onDelete={handleDeleteReservedName}
-              onRefresh={loadReservedNames}
+              reservedNames={reservedNamesHook.reservedNames}
+              loading={reservedNamesHook.loadingReservedNames}
+              formBusy={reservedNamesHook.reservedFormBusy}
+              busyUsername={reservedNamesHook.busyReservedName}
+              onAdd={reservedNamesHook.handleAddReservedName}
+              onDelete={reservedNamesHook.handleDeleteReservedName}
+              onRefresh={reservedNamesHook.loadReservedNames}
             />
           )}
         </div>
