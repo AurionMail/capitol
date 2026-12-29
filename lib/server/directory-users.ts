@@ -12,6 +12,7 @@ export type DirectoryUser = {
   key: string;
   username: string;
   displayName: string;
+  state: string;
   email: string | null;
   inLdap: boolean;
   stalwart: StalwartUser | null;
@@ -93,6 +94,7 @@ export function mergeDirectoryUsers(
         stalwart: matched,
         cryptpad: null,
         createdAt: ldapUser.createdAt,
+        state: 'active',
 
       });
     } else {
@@ -105,7 +107,7 @@ export function mergeDirectoryUsers(
         stalwart: null,
         cryptpad: null,
         createdAt: ldapUser.createdAt,
-
+        state: 'active',
       });
     }
   }
@@ -121,6 +123,7 @@ export function mergeDirectoryUsers(
       stalwart: user,
       cryptpad: null,
       createdAt: null,
+      state: 'active',
     });
   }
 

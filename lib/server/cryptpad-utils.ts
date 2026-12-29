@@ -38,6 +38,7 @@ type DirectoryUserForCryptPad = {
 
 type MergedDirectoryUser = Omit<DirectoryUserForCryptPad, "cryptpad"> & {
   cryptpad: CryptPadMembership | null;
+  state: string;
 };
 
 export function hasCryptPadAccount(
@@ -71,7 +72,7 @@ export function mergeCryptPadUsers(
 ): MergedDirectoryUser[] {
   const cryptPadByUsername = new Map<
     string,
-    { username: string; cpSsoSeed: string; cpPublicKey: string }
+    { username: string; state: string; cpSsoSeed: string; cpPublicKey: string }
   >();
 
   for (const user of internalUsers) {
@@ -80,6 +81,7 @@ export function mergeCryptPadUsers(
 
     cryptPadByUsername.set(user.username, {
       username: user.username,
+      state: user.state,
       cpSsoSeed: user.cpSsoSeed.trim(),
       cpPublicKey: user.cpPublicKey.trim(),
     });
@@ -103,12 +105,13 @@ export function mergeCryptPadUsers(
         .find((entry) => entry !== undefined);
 
       if (!matched) {
-        return { ...user, cryptpad: null };
+        return { ...user, cryptpad: null, state: "NO_ACCOUNT" };
       }
 
       const localPart =  user.username;
       return {
         ...user,
+        state: matched.state,
         cryptpad: {
           copyValue: formatCryptPadPublicKey(
             localPart,
