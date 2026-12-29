@@ -32,7 +32,6 @@ type DirectoryUserForCryptPad = {
   email: string | null;
   createdAt: string | null;
   inLdap: boolean;
-  state: string;
   stalwart: StalwartUser | null;
   cryptpad?: CryptPadMembership | null;
 };

@@ -98,7 +98,7 @@ export function ValidationChainsCard({
                     </td>
                     <td className={tdClass}>
                       <div className="flex items-center gap-2">
-                        <StateDot label="Enabled" present={chain.enabled} />
+                        <StateDot label="Enabled" present={chain.enabled} hold={false} />
                         <span className="text-xs text-foreground">
                           {chain.enabled ? "Enabled" : "Disabled"}
                         </span>
