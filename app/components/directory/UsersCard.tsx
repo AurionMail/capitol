@@ -234,8 +234,8 @@ export function UsersCard({
                       </td>
                       <td className={tdClass}>
                         <div className="flex items-center gap-2">
-                          <StateDot label="LDAP" present={user.inLdap} />
-                          <StateDot label="Stalwart" present={!!account} />
+                          <StateDot label="LDAP" present={user.inLdap} hold={user.state !== "active"} />
+                          <StateDot label="Stalwart" present={!!account} hold={user.state !== "active"} />
                           {user.cryptpad?.hasCustomQuota ? (
                             <span
                               className="size-2.5 rounded-full bg-indigo-500"
@@ -248,7 +248,7 @@ export function UsersCard({
                               aria-label="CryptPad: custom quota"
                             />
                           ) : (
-                            <StateDot label="CryptPad" present={!!user.cryptpad} />
+                            <StateDot label="CryptPad" present={!!user.cryptpad} hold={user.state !== "active"} />
                           )}
                         </div>
                       </td>

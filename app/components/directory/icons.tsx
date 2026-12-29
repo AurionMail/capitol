@@ -1,8 +1,8 @@
-export function StateDot({ label, present }: { label: string; present: boolean }) {
-  const text = `${label}: ${present ? "present" : "missing"}`;
+export function StateDot({ label, present, hold }: { label: string; present: boolean; hold: boolean }) {
+  const text = hold ? `${label}: account currently on hold` : `${label}: ${present ? "present" : "missing"}`;
   return (
     <span
-      className={`size-2.5 rounded-full ${present ? "bg-success" : "bg-warning"}`}
+      className={`size-2.5 rounded-full ${hold ? "bg-destructive" :(present ? "bg-success" : "bg-warning")}`}
       title={text}
       role="img"
       aria-label={text}

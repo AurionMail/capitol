@@ -13,42 +13,13 @@ import {
   type CryptPadQuotaInfo,
   type InternalDirectoryUser,
 } from "@/lib/server/cryptpad-utils";
+import { fetchAllInternalUsers } from "./core-api/users";
 
-
-const PAGE_SIZE = 500;
-
-
-type CoreAPIInternalDirectoryUser = {
-  id: string;
-  email: string;// in fact, this is username 
-  createdAt?: string;
-  updatedAt?: string;
-  tokenVersion?: number;
-  state?: string;
-  unlockCode?: string;
-  cpSsoSeed?: string | null;
-  cpPublicKey?: string | null;
-};
-
-type InternalUsersResponse = {
-  users?: CoreAPIInternalDirectoryUser[];
-  limit?: number;
-  count?: number;
-};
 
 function configuration() {
   const domain = process.env.CRYPTPAD_DOMAIN?.trim();
   if (!domain) {
     throw new ServiceError("CRYPTPAD_DOMAIN must be a valid host name.", 503);
-  }
-
-  const internalApiUrl = (
-    process.env.INTERNAL_API_URL ?? "http://localhost:8080"
-  ).replace(/\/+$/, "");
-
-  const internalSecret = process.env.INTERNAL_SECRET;
-  if (!internalSecret) {
-    throw new ServiceError("INTERNAL_SECRET is not configured.", 503);
   }
 
   const configuredDecreeFile = process.env.CRYPTPAD_DECREE_PATH?.trim();
@@ -68,73 +39,23 @@ function configuration() {
 
   return {
     domain: domain.toLocaleLowerCase("en-US"),
-    internalApiUrl,
-    internalSecret,
     decreeFilePath,
   };
 }
 
-async function fetchAllInternalUsers(
-  baseUrl: string,
-  secret: string,
-  context: DiagnosticContext,
-): Promise<InternalDirectoryUser[]> {
-  const allUsers: InternalDirectoryUser[] = [];
-  let offset = 0;
-
-  while (true) {
-    const url = `${baseUrl}/api/internal/users?limit=${PAGE_SIZE}&offset=${offset}`;
-    const response = await fetch(url, {
-      cache: "no-store",
-      headers: {
-        Authorization: `Bearer ${secret}`,
-      },
-    });
-
-    if (!response.ok) {
-      logDiagnostic(context, "cryptpad.internal_api.failed", "error", {
-        status: response.status,
-        result: "failure",
-      });
-      throw new ServiceError(
-        `Internal users API failed with status ${response.status}.`,
-        502,
-      );
-    }
-
-    const payload = (await response.json()) as InternalUsersResponse;
-    const pageUsers: InternalDirectoryUser[] = Array.isArray(payload.users)
-      ? payload.users.map(({ email, ...rest }) => ({
-          ...rest,
-          username: email,
-        }))
-      : [];
-
-    allUsers.push(...pageUsers);
-
-    if (pageUsers.length < PAGE_SIZE) {
-      break;
-    }
-    offset += pageUsers.length;
-  }
-
-  return allUsers;
-}
 
 export async function listCryptPadUsers(
   context: DiagnosticContext = createDiagnosticContext("cryptpad.users.list"),
 ): Promise<{ users: InternalDirectoryUser[]; domain: string; activeCustomQuotas: Map<string, CryptPadQuotaInfo>;
 }> {
   const startedAt = Date.now();
-  const { domain, internalApiUrl, internalSecret, decreeFilePath } = configuration();
+  const { domain, decreeFilePath } = configuration();
 
   logDiagnostic(context, "cryptpad.internal_api.fetch_started");
 
   let users: InternalDirectoryUser[];
   try {
     users = await fetchAllInternalUsers(
-      internalApiUrl,
-      internalSecret,
       context,
     );
   } catch (error) {

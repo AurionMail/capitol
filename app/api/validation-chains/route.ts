@@ -3,7 +3,7 @@ import { requireAdministratorSession } from "@/lib/server/require-authorized-ses
 import {
   createValidationChain,
   listValidationChains,
-} from "@/lib/server/validation-chains";
+} from "@/lib/server/core-api/validation-chains";
 import { createDiagnosticContext } from "@/lib/server/diagnostics";
 
 export async function GET(request: NextRequest) {

@@ -7,7 +7,7 @@ export type InternalDirectoryUser = {
   createdAt?: string;
   updatedAt?: string;
   tokenVersion?: number;
-  state?: string;
+  state: string;
   unlockCode?: string;
   cpSsoSeed?: string | null;
   cpPublicKey?: string | null;
@@ -32,6 +32,7 @@ type DirectoryUserForCryptPad = {
   email: string | null;
   createdAt: string | null;
   inLdap: boolean;
+  state: string;
   stalwart: StalwartUser | null;
   cryptpad?: CryptPadMembership | null;
 };
@@ -39,12 +40,6 @@ type DirectoryUserForCryptPad = {
 type MergedDirectoryUser = Omit<DirectoryUserForCryptPad, "cryptpad"> & {
   cryptpad: CryptPadMembership | null;
 };
-
-export function normalizeEmail(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim().toLocaleLowerCase("en-US");
-  return normalized.length > 0 ? normalized : null;
-}
 
 export function hasCryptPadAccount(
   user: Pick<InternalDirectoryUser, "cpSsoSeed" | "cpPublicKey">,
@@ -63,11 +58,6 @@ export function formatCryptPadPublicKey(
   edPublic: string,
 ): string {
   return `[${usernameOrLocalPart}@${domain}/${edPublic}]`;
-}
-
-function localPartFromEmail(email: string, fallback: string): string {
-  const atIndex = email.indexOf("@");
-  return atIndex > 0 ? email.slice(0, atIndex) : fallback;
 }
 
 function canonicalKey(key: string): string {

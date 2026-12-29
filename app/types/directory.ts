@@ -35,6 +35,7 @@ export type DirectoryUser = {
   username: string;
   displayName: string;
   email: string | null;
+  state: string;
   inLdap: boolean;
   stalwart: StalwartUser | null;
   cryptpad: {
