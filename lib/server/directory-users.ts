@@ -5,7 +5,7 @@ import type { StalwartUser } from "@/lib/server/stalwart";
 import {
   CryptPadQuotaInfo,
   mergeCryptPadUsers,
-  type CryptPadUserRecord,
+  type InternalDirectoryUser,
 } from "@/lib/server/cryptpad-utils";
 
 export type DirectoryUser = {
@@ -48,7 +48,7 @@ function indexBy<T>(users: T[], getValue: (user: T, field: MatchField) => string
 export function mergeDirectoryUsers(
   ldapUsers: LdapUser[],
   stalwartUsers: StalwartUser[],
-  cryptPadUsers: CryptPadUserRecord[],
+  cryptPadUsers: InternalDirectoryUser[],
   cryptPadDomain: string,
   cryptpadActiveCustomQuotas: Map<string, CryptPadQuotaInfo>
 ): DirectoryUser[] {

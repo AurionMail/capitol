@@ -9,6 +9,7 @@ import { listCryptPadUsers } from "@/lib/server/cryptpad";
 import { listLdapUsers } from "@/lib/server/ldap";
 import { requireAdministratorSession } from "@/lib/server/require-authorized-session";
 import { listStalwartUsers } from "@/lib/server/stalwart";
+import { hasCryptPadAccount } from "@/lib/server/cryptpad-utils";
 
 export const runtime = "nodejs";
 
@@ -32,10 +33,12 @@ export async function GET() {
       cryptPad.activeCustomQuotas,
     );
     const matchedUsers = users.filter((user) => user.inLdap && user.stalwart).length;
+    const cryptpadUsersCount = cryptPad.users.filter(hasCryptPadAccount).length;
+
     logDiagnostic(context, "users.list.merged", "info", {
       ldapUsers: ldapUsers.length,
       stalwartUsers: stalwart.users.length,
-      cryptpadUsers: cryptPad.users.length,
+      cryptpadUsers: cryptpadUsersCount,
       matchedUsers,
       unmatchedUsers: users.length - matchedUsers,
     });

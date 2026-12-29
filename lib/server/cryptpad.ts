@@ -9,79 +9,148 @@ import {
   type DiagnosticContext,
 } from "@/lib/server/diagnostics";
 import {
-  CryptPadQuotaInfo,
   readActiveCustomQuotas,
-  scanCryptPadUserDirectory,
-  type CryptPadUserRecord,
+  type CryptPadQuotaInfo,
+  type InternalDirectoryUser,
 } from "@/lib/server/cryptpad-utils";
 
-const DOMAIN_PATTERN =
-  /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$/;
+
+const PAGE_SIZE = 500;
+
+
+type CoreAPIInternalDirectoryUser = {
+  id: string;
+  email: string;// in fact, this is username 
+  createdAt?: string;
+  updatedAt?: string;
+  tokenVersion?: number;
+  state?: string;
+  unlockCode?: string;
+  cpSsoSeed?: string | null;
+  cpPublicKey?: string | null;
+};
+
+type InternalUsersResponse = {
+  users?: CoreAPIInternalDirectoryUser[];
+  limit?: number;
+  count?: number;
+};
 
 function configuration() {
-  const configuredDataDirectory = process.env.CRYPTPAD_DATA_DIR;
   const domain = process.env.CRYPTPAD_DOMAIN?.trim();
-  if (!configuredDataDirectory) {
-    throw new ServiceError("CRYPTPAD_DATA_DIR is not configured.", 503);
-  }
-  if (!isAbsolute(configuredDataDirectory)) {
-    throw new ServiceError("CRYPTPAD_DATA_DIR must be an absolute path.", 503);
-  }
-  if (!domain || !DOMAIN_PATTERN.test(domain)) {
+  if (!domain) {
     throw new ServiceError("CRYPTPAD_DOMAIN must be a valid host name.", 503);
   }
 
-  const rootDir = resolve(configuredDataDirectory);
+  const internalApiUrl = (
+    process.env.INTERNAL_API_URL ?? "http://localhost:8080"
+  ).replace(/\/+$/, "");
+
+  const internalSecret = process.env.INTERNAL_SECRET;
+  if (!internalSecret) {
+    throw new ServiceError("INTERNAL_SECRET is not configured.", 503);
+  }
+
+  const configuredDecreeFile = process.env.CRYPTPAD_DECREE_PATH?.trim();
+  let decreeFilePath: string | null = null;
+  if (configuredDecreeFile) {
+    decreeFilePath = resolve(configuredDecreeFile);
+  } else if (process.env.CRYPTPAD_DATA_DIR) {
+    if (!isAbsolute(process.env.CRYPTPAD_DATA_DIR)) {
+      throw new ServiceError("CRYPTPAD_DATA_DIR must be an absolute path.", 503);
+    }
+    decreeFilePath = join(
+      resolve(process.env.CRYPTPAD_DATA_DIR),
+      "decrees",
+      "decree.ndjson",
+    );
+  }
+
   return {
-    usersDirectory: join(rootDir, "data", "users"),
-    decreeFilePath: join(rootDir, "decrees", "decree.ndjson"),
     domain: domain.toLocaleLowerCase("en-US"),
+    internalApiUrl,
+    internalSecret,
+    decreeFilePath,
   };
+}
+
+async function fetchAllInternalUsers(
+  baseUrl: string,
+  secret: string,
+  context: DiagnosticContext,
+): Promise<InternalDirectoryUser[]> {
+  const allUsers: InternalDirectoryUser[] = [];
+  let offset = 0;
+
+  while (true) {
+    const url = `${baseUrl}/internal/users?limit=${PAGE_SIZE}&offset=${offset}`;
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+      },
+    });
+
+    if (!response.ok) {
+      logDiagnostic(context, "cryptpad.internal_api.failed", "error", {
+        status: response.status,
+        result: "failure",
+      });
+      throw new ServiceError(
+        `Internal users API failed with status ${response.status}.`,
+        502,
+      );
+    }
+
+    const payload = (await response.json()) as InternalUsersResponse;
+    const pageUsers: InternalDirectoryUser[] = Array.isArray(payload.users)
+      ? payload.users.map(({ email, ...rest }) => ({
+          ...rest,
+          username: email,
+        }))
+      : [];
+
+    allUsers.push(...pageUsers);
+
+    if (pageUsers.length < PAGE_SIZE) {
+      break;
+    }
+    offset += pageUsers.length;
+  }
+
+  return allUsers;
 }
 
 export async function listCryptPadUsers(
   context: DiagnosticContext = createDiagnosticContext("cryptpad.users.list"),
-): Promise<{ users: CryptPadUserRecord[]; domain: string, activeCustomQuotas: Map<string, CryptPadQuotaInfo> }> {
+): Promise<{ users: InternalDirectoryUser[]; domain: string; activeCustomQuotas: Map<string, CryptPadQuotaInfo>;
+}> {
   const startedAt = Date.now();
-  const { usersDirectory, decreeFilePath, domain } = configuration();
-  logDiagnostic(context, "cryptpad.storage.scan_started");
+  const { domain, internalApiUrl, internalSecret, decreeFilePath } = configuration();
 
-  let scan;
+  logDiagnostic(context, "cryptpad.internal_api.fetch_started");
+
+  let users: InternalDirectoryUser[];
   try {
-    scan = await scanCryptPadUserDirectory(usersDirectory);
+    users = await fetchAllInternalUsers(
+      internalApiUrl,
+      internalSecret,
+      context,
+    );
   } catch (error) {
-    logDiagnostic(context, "cryptpad.storage.scan_failed", "error", {
+    logDiagnostic(context, "cryptpad.internal_api.fetch_failed", "error", {
       ...safeErrorFields(error),
       durationMs: Date.now() - startedAt,
       result: "failure",
     });
-    throw new ServiceError("Unable to read CryptPad user storage.", 502);
+    if (error instanceof ServiceError) throw error;
+    throw new ServiceError("Unable to retrieve CryptPad users from internal API.", 502);
   }
 
-  if (scan.invalidRecords > 0) {
-    logDiagnostic(context, "cryptpad.storage.invalid_records", "warn", {
-      count: scan.invalidRecords,
-      result: "rejected",
-    });
-  }
-  if (scan.unreadableRecords > 0) {
-    logDiagnostic(context, "cryptpad.storage.unreadable_records", "warn", {
-      count: scan.unreadableRecords,
-      result: "failure",
-    });
-  }
-  if (scan.duplicateUsers > 0) {
-    logDiagnostic(context, "cryptpad.storage.duplicate_usernames", "warn", {
-      count: scan.duplicateUsers,
-      result: "rejected",
-    });
-  }
-
-  logDiagnostic(context, "cryptpad.storage.scan_completed", "info", {
-    count: scan.users.length,
+  logDiagnostic(context, "cryptpad.internal_api.fetch_completed", "info", {
     durationMs: Date.now() - startedAt,
     result: "success",
   });
-  const activeCustomQuotas = await readActiveCustomQuotas(decreeFilePath);
-  return { users: scan.users, domain, activeCustomQuotas };
+  const activeCustomQuotas = decreeFilePath ? await readActiveCustomQuotas(decreeFilePath) : new Map<string, CryptPadQuotaInfo>();
+  return { users, domain, activeCustomQuotas };
 }
