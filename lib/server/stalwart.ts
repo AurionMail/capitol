@@ -8,8 +8,11 @@ import {
   type DiagnosticContext,
 } from "@/lib/server/diagnostics";
 import {
+  extractMaxDiskQuota,
   hasAdministratorRoleAssignment,
   isAdministratorRole,
+  MAX_DISK_QUOTA_KEY,
+  type StalwartQuotas,
   type StalwartRoleDefinition,
 } from "@/lib/server/stalwart-role-access";
 
@@ -29,6 +32,8 @@ type StalwartAccount = {
   description?: string | null;
   emailAddress?: string | null;
   roles?: RoleAssignment;
+  quotas?: StalwartQuotas | null;
+  usedDiskQuota?: number | null;
 };
 
 type RoleAssignment = {
@@ -207,6 +212,9 @@ export type StalwartUser = {
   assignment: RoleAssignment;
   roleNames: string[];
   roleLabel: string;
+  quotas: StalwartQuotas;
+  maxDiskQuota: number | null;
+  usedDiskQuota: number | null;
 };
 
 export type RoleSelection = {
@@ -274,7 +282,15 @@ async function loadStalwartDirectory(context: DiagnosticContext) {
   const [accountsResult, rolesResult] = await Promise.all([
     call<{ list?: StalwartAccount[] }>(apiUrl, token, "x:Account/get", {
       ids: accountIds,
-      properties: ["id", "name", "description", "emailAddress", "roles"],
+      properties: [
+        "id",
+        "name",
+        "description",
+        "emailAddress",
+        "roles",
+        "quotas",
+        "usedDiskQuota",
+      ],
     }, context),
     call<{ list?: StalwartRole[] }>(apiUrl, token, "x:Role/get", {
       ids: roleIds,
@@ -302,6 +318,12 @@ async function loadStalwartDirectory(context: DiagnosticContext) {
         : assignment["@type"] === "Admin"
           ? "Admin (default role)"
           : "User (default role)";
+      const quotas = account.quotas ?? {};
+      const maxDiskQuota = extractMaxDiskQuota(quotas);
+      const usedDiskQuota =
+        typeof account.usedDiskQuota === "number" && Number.isFinite(account.usedDiskQuota)
+          ? account.usedDiskQuota
+          : null;
 
       return {
         id: account.id,
@@ -311,6 +333,9 @@ async function loadStalwartDirectory(context: DiagnosticContext) {
         assignment,
         roleNames,
         roleLabel,
+        quotas,
+        maxDiskQuota,
+        usedDiskQuota,
       };
     });
 
@@ -403,4 +428,73 @@ export async function setStalwartUserRole(
     durationMs: Date.now() - startedAt,
     result: "success",
   });
+}
+
+function validateDiskQuotaBytes(maxDiskQuota: number | null) {
+  if (maxDiskQuota === null) return null;
+  if (!Number.isInteger(maxDiskQuota) || maxDiskQuota < 0) {
+    throw new ServiceError("maxDiskQuota must be a non-negative integer in bytes or null.", 400);
+  }
+  return maxDiskQuota;
+}
+
+export async function setStalwartUsersDiskQuotaBulk(
+  ids: string[],
+  maxDiskQuota: number | null,
+  context = createDiagnosticContext("stalwart.quota.update"),
+) {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const validatedQuota = validateDiskQuotaBytes(maxDiskQuota);
+  const startedAt = Date.now();
+
+
+  const { baseUrl, token } = configuration();
+  const apiUrl = await getSession(baseUrl, token, context);
+
+  const patchPath = `quotas/${MAX_DISK_QUOTA_KEY}`;
+  const updatePayload = Object.fromEntries(
+    uniqueIds.map((id) => [id, { [patchPath]: validatedQuota }]),
+  );
+
+  const result = await call<{
+    updated?: Record<string, unknown>;
+    notUpdated?: Record<string, unknown>;
+  }>(
+    apiUrl,
+    token,
+    "x:Account/set",
+    {
+      update: updatePayload,
+    },
+    context,
+  );
+
+  const updated = result.updated ?? {};
+  const notUpdated = result.notUpdated ?? {};
+  const failedIds = uniqueIds.filter(
+    (id) => Object.hasOwn(notUpdated, id) || !Object.hasOwn(updated, id),
+  );
+
+  if (failedIds.length > 0) {
+    throw new ServiceError(
+      `Stalwart rejected quota update for ${failedIds.length} account(s). Check token permissions.`,
+      403,
+    );
+  }
+
+  logDiagnostic(context, "stalwart.quota_update.completed", "info", {
+    count: uniqueIds.length,
+    durationMs: Date.now() - startedAt,
+    result: "success",
+  });
+}
+
+export async function setStalwartUserDiskQuota(
+  id: string,
+  maxDiskQuota: number | null,
+  context = createDiagnosticContext("stalwart.quota.update"),
+) {
+  await setStalwartUsersDiskQuotaBulk([id], maxDiskQuota, context);
 }

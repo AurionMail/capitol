@@ -11,6 +11,7 @@ import {
   thClass,
 } from "@/app/components/directory/styles";
 import { formatBytes, selectionKey } from "@/lib/client/directory/helpers";
+import { bytesToGbInput, gbToBytes } from "@/lib/server/stalwart-role-access";
 import type {
   DirectoryUser,
   PresenceFilter,
@@ -28,6 +29,18 @@ type UsersCardProps = {
   roles: StalwartRole[];
   drafts: Record<string, string>;
   setDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  quotaDrafts: Record<string, string>;
+  setQuotaDrafts: Dispatch<SetStateAction<Record<string, string>>>;
+  selectedAccountIds: string[];
+  onToggleSelectAccount: (accountId: string) => void;
+  onToggleSelectAllVisible: () => void;
+  onClearSelectedAccounts: () => void;
+  bulkQuotaGb: string;
+  setBulkQuotaGb: (value: string) => void;
+  bulkQuotaBusy: boolean;
+  busyQuotaUser: string | null;
+  onSaveDiskQuota: (user: StalwartUser, rawGb?: string) => Promise<void>;
+  onSaveBulkDiskQuota: (overrideBytes?: number | null) => Promise<void>;
   loadingUsers: boolean;
   busyUser: string | null;
   copyingUser: string | null;
@@ -60,6 +73,18 @@ export function UsersCard({
   roles,
   drafts,
   setDrafts,
+  quotaDrafts,
+  setQuotaDrafts,
+  selectedAccountIds,
+  onToggleSelectAccount,
+  onToggleSelectAllVisible,
+  onClearSelectedAccounts,
+  bulkQuotaGb,
+  setBulkQuotaGb,
+  bulkQuotaBusy,
+  busyQuotaUser,
+  onSaveDiskQuota,
+  onSaveBulkDiskQuota,
   loadingUsers,
   busyUser,
   copyingUser,
@@ -82,8 +107,15 @@ export function UsersCard({
   onCopyCryptPadKey,
   onRefresh,
 }: UsersCardProps) {
+  const visibleAccountIds = displayedUsers
+    .map((u) => u.stalwart?.id)
+    .filter((id): id is string => Boolean(id));
+  const allVisibleSelected =
+    visibleAccountIds.length > 0 &&
+    visibleAccountIds.every((id) => selectedAccountIds.includes(id));
+
   return (
-    <div className=" grid grid-cols-1 items-start gap-5">
+    <div className="grid grid-cols-1 items-start gap-5">
       <section className={`${cardClass} overflow-hidden`}>
         <div className={cardHeaderClass}>
           <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-destructive/10 text-xl text-destructive">
@@ -190,6 +222,53 @@ export function UsersCard({
           </div>
         )}
 
+        {selectedAccountIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5 sm:px-6">
+            <span className="text-xs font-semibold text-foreground">
+              {selectedAccountIds.length} Stalwart account(s) selected
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <span>maxDiskQuota (GB):</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  placeholder="Unlimited"
+                  className="h-8 w-28 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/20"
+                  value={bulkQuotaGb}
+                  onChange={(e) => setBulkQuotaGb(e.target.value)}
+                  disabled={bulkQuotaBusy}
+                />
+              </label>
+              <button
+                type="button"
+                className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void onSaveBulkDiskQuota()}
+                disabled={bulkQuotaBusy}
+              >
+                {bulkQuotaBusy ? "Applying…" : "Apply quota"}
+              </button>
+              <button
+                type="button"
+                className="h-8 rounded-md border border-input bg-background px-3 text-xs font-semibold text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void onSaveBulkDiskQuota(null)}
+                disabled={bulkQuotaBusy}
+              >
+                Clear quota (unlimited)
+              </button>
+              <button
+                type="button"
+                className={linkButtonClass}
+                onClick={onClearSelectedAccounts}
+                disabled={bulkQuotaBusy}
+              >
+                Clear selection
+              </button>
+            </div>
+          </div>
+        )}
+
         {loadingUsers ? (
           <div className="px-5 py-9 text-center text-sm text-muted-foreground">Loading users…</div>
         ) : users.length === 0 ? (
@@ -201,8 +280,18 @@ export function UsersCard({
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr>
+                  <th className={`${thClass} w-10 pl-6`}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible Stalwart accounts"
+                      checked={allVisibleSelected}
+                      disabled={visibleAccountIds.length === 0}
+                      onChange={onToggleSelectAllVisible}
+                    />
+                  </th>
                   <th className={thClass}>USER</th>
                   <th className={thClass}>STATE</th>
+                  <th className={thClass}>DISK USAGE / QUOTA</th>
                   <th className={thClass}>ACTIONS</th>
                 </tr>
               </thead>
@@ -215,9 +304,38 @@ export function UsersCard({
                   const hasCurrentOption =
                     account?.assignment["@type"] === "Custom" &&
                     Object.keys(account.assignment.roleIds ?? {}).length > 1;
+
+                  const currentQuotaGb = account ? bytesToGbInput(account.maxDiskQuota) : "";
+                  const draftQuotaGb = account
+                    ? (quotaDrafts[account.id] ?? currentQuotaGb)
+                    : "";
+                  const parsedDraftQuota = draftQuotaGb.trim().replace(",", ".");
+                  const parsedDraftBytes =
+                    parsedDraftQuota === ""
+                      ? null
+                      : Number.isFinite(Number(parsedDraftQuota)) && Number(parsedDraftQuota) >= 0
+                        ? gbToBytes(Number(parsedDraftQuota))
+                        : NaN;
+                  const quotaDirty =
+                    account != null &&
+                    !Number.isNaN(parsedDraftBytes) &&
+                    parsedDraftBytes !== account.maxDiskQuota;
+
                   return (
                     <tr key={user.key}>
-                      <td className={`${tdClass} first:pl-6`}>
+                      <td className={`${tdClass} pl-6`}>
+                        {account ? (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${user.displayName}`}
+                            checked={selectedAccountIds.includes(account.id)}
+                            onChange={() => onToggleSelectAccount(account.id)}
+                          />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className={tdClass}>
                         <div className="flex min-w-36 items-center gap-2.5">
                           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-info/10 font-sans text-xs font-bold text-info">
                             {user.displayName.slice(0, 1).toUpperCase()}
@@ -251,6 +369,46 @@ export function UsersCard({
                             <StateDot label="CryptPad" present={!!user.cryptpad} hold={user.state !== "active"} />
                           )}
                         </div>
+                      </td>
+                      <td className={tdClass}>
+                        {account ? (
+                          <div className="grid gap-1 text-xs">
+                            <span className="font-medium text-foreground">
+                              Used:{" "}
+                              {account.usedDiskQuota != null
+                                ? formatBytes(account.usedDiskQuota)
+                                : "0 B"}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                placeholder="Unlimited"
+                                aria-label={`Disk quota in GB for ${user.displayName}`}
+                                className="h-7 w-24 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/20"
+                                value={draftQuotaGb}
+                                onChange={(e) =>
+                                  setQuotaDrafts((current) => ({
+                                    ...current,
+                                    [account.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <span className="text-muted-foreground">GB</span>
+                              <button
+                                type="button"
+                                className="h-7 rounded-md border border-input bg-background px-2 text-xs font-semibold text-foreground hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                                disabled={!quotaDirty || busyQuotaUser === account.id}
+                                onClick={() => void onSaveDiskQuota(account, draftQuotaGb)}
+                              >
+                                {busyQuotaUser === account.id ? "…" : "Save"}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className={`${tdClass} pr-5`}>
                         <div className="flex items-center gap-2">

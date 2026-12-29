@@ -8,6 +8,11 @@ export type StalwartRoleAssignment = {
   roleIds?: Record<string, boolean>;
 };
 
+export type StalwartQuotas = Record<string, number>;
+
+export const MAX_DISK_QUOTA_KEY = "maxDiskQuota";
+export const BYTES_PER_GB = 1024 ** 3;
+
 const ADMIN_ROLE_NAMES = new Set([
   "system administrator",
   "administrator role",
@@ -38,4 +43,24 @@ export function hasAdministratorRoleAssignment(
   return Object.entries(assignment.roleIds ?? {}).some(
     ([roleId, enabled]) => enabled && administratorRoleIds.has(roleId),
   );
+}
+
+export function extractMaxDiskQuota(
+  quotas?: Record<string, number> | null,
+): number | null {
+  if (!quotas) return null;
+  const raw = quotas[MAX_DISK_QUOTA_KEY];
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
+    ? raw
+    : null;
+}
+
+export function gbToBytes(gb: number): number {
+  return Math.round(gb * BYTES_PER_GB);
+}
+
+export function bytesToGbInput(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "";
+  const gb = bytes / BYTES_PER_GB;
+  return Number(gb.toFixed(2)).toString();
 }

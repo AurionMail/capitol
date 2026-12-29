@@ -1,4 +1,10 @@
-import type { DirectoryUser, RoleSelection, StalwartRole, ValidationChain } from "@/app/types/directory";
+import type {
+  DirectoryUser,
+  DiskQuotaUpdatePayload,
+  RoleSelection,
+  StalwartRole,
+  ValidationChain,
+} from "@/app/types/directory";
 
 export async function fetchDirectoryUsers(): Promise<{ users: DirectoryUser[]; roles: StalwartRole[] }> {
   const response = await fetch("/api/users", { cache: "no-store" });
@@ -22,6 +28,20 @@ export async function patchStalwartUserRole(userId: string, selection: RoleSelec
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error ?? "Unable to update the Stalwart role.");
+}
+
+export async function patchStalwartUsersDiskQuota(
+  ids: string[],
+  maxDiskQuota: number | null,
+): Promise<void> {
+  const payload: DiskQuotaUpdatePayload = { ids, maxDiskQuota };
+  const response = await fetch("/api/stalwart/users/disk-quota", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? "Unable to update Stalwart disk quota.");
 }
 
 export async function createValidationChain(payload: {

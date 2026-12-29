@@ -62,6 +62,18 @@ export default function Home() {
     handleDeleteChain,
     handleAddReservedName,
     handleDeleteReservedName,
+    quotaDrafts,
+    setQuotaDrafts,
+    selectedAccountIds,
+    toggleSelectAccount,
+    toggleSelectAllVisible,
+    clearSelectedAccounts,
+    bulkQuotaGb,
+    setBulkQuotaGb,
+    bulkQuotaBusy,
+    busyQuotaUser,
+    saveDiskQuota,
+    saveBulkDiskQuota,
   } = useDirectoryDashboard();
 
   return (
@@ -112,6 +124,18 @@ export default function Home() {
               onSaveRole={saveRole}
               onCopyCryptPadKey={copyCryptPadKey}
               onRefresh={loadUsers}
+              quotaDrafts={quotaDrafts}
+              setQuotaDrafts={setQuotaDrafts}
+              selectedAccountIds={selectedAccountIds}
+              onToggleSelectAccount={toggleSelectAccount}
+              onToggleSelectAllVisible={toggleSelectAllVisible}
+              onClearSelectedAccounts={clearSelectedAccounts}
+              bulkQuotaGb={bulkQuotaGb}
+              setBulkQuotaGb={setBulkQuotaGb}
+              bulkQuotaBusy={bulkQuotaBusy}
+              busyQuotaUser={busyQuotaUser}
+              onSaveDiskQuota={saveDiskQuota}
+              onSaveBulkDiskQuota={saveBulkDiskQuota}
             />
           )}
 

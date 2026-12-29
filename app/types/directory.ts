@@ -8,6 +8,8 @@ export type StalwartRole = {
   name: string;
 };
 
+export type StalwartQuotas = Record<string, number>;
+
 export type DashboardSection = "users" | "validation-chains" | "reserved-names";
 
 export type ReservedNameEntry = {
@@ -22,6 +24,14 @@ export type StalwartUser = {
   email: string | null;
   assignment: RoleAssignment;
   roleLabel: string;
+  quotas?: StalwartQuotas;
+  maxDiskQuota: number | null;
+  usedDiskQuota: number | null;
+};
+
+export type DiskQuotaUpdatePayload = {
+  ids: string[];
+  maxDiskQuota: number | null;
 };
 
 export type CryptPadQuotaInfo = {
