@@ -83,7 +83,7 @@ async function fetchAllInternalUsers(
   let offset = 0;
 
   while (true) {
-    const url = `${baseUrl}/internal/users?limit=${PAGE_SIZE}&offset=${offset}`;
+    const url = `${baseUrl}/api/internal/users?limit=${PAGE_SIZE}&offset=${offset}`;
     const response = await fetch(url, {
       cache: "no-store",
       headers: {
