@@ -11,14 +11,25 @@ import {
   thClass,
 } from "@/app/components/directory/styles";
 import { formatBytes, selectionKey } from "@/lib/client/directory/helpers";
-import { bytesToGbInput, gbToBytes } from "@/lib/server/stalwart-role-access";
 import type {
   DirectoryUser,
   PresenceFilter,
   SortKey,
   StalwartRole,
-  StalwartUser,
-} from "@/app/types/directory";
+  StalwartUserData,
+} from "@/lib/server/directory/types";
+
+const BYTES_PER_GB = 1024 ** 3;
+
+function bytesToGbInput(bytes: number | null): string {
+  if (bytes == null || !Number.isFinite(bytes)) return "";
+  const gb = bytes / BYTES_PER_GB;
+  return Number(gb.toFixed(2)).toString();
+}
+
+function gbToBytes(gb: number): number {
+  return Math.round(gb * BYTES_PER_GB);
+}
 
 type UsersCardProps = {
   users: DirectoryUser[];
@@ -39,7 +50,7 @@ type UsersCardProps = {
   setBulkQuotaGb: (value: string) => void;
   bulkQuotaBusy: boolean;
   busyQuotaUser: string | null;
-  onSaveDiskQuota: (user: StalwartUser, rawGb?: string) => Promise<void>;
+  onSaveDiskQuota: (user: StalwartUserData, rawGb?: string) => Promise<void>;
   onSaveBulkDiskQuota: (overrideBytes?: number | null) => Promise<void>;
   loadingUsers: boolean;
   busyUser: string | null;
@@ -59,7 +70,7 @@ type UsersCardProps = {
   setRoleFilter: (value: string) => void;
   expanded: boolean;
   setExpanded: Dispatch<SetStateAction<boolean>>;
-  onSaveRole: (user: StalwartUser) => Promise<void>;
+  onSaveRole: (user: StalwartUserData) => Promise<void>;
   onCopyCryptPadKey: (user: DirectoryUser) => Promise<void>;
   onRefresh: () => Promise<void>;
 };
@@ -108,7 +119,7 @@ export function UsersCard({
   onRefresh,
 }: UsersCardProps) {
   const visibleAccountIds = displayedUsers
-    .map((u) => u.stalwart?.id)
+    .map((u) => u.sources.stalwart?.id)
     .filter((id): id is string => Boolean(id));
   const allVisibleSelected =
     visibleAccountIds.length > 0 &&
@@ -297,7 +308,8 @@ export function UsersCard({
               </thead>
               <tbody>
                 {displayedUsers.map((user) => {
-                  const account = user.stalwart;
+                  const account = user.sources.stalwart;
+                  const cryptpad = user.sources.cryptpad;
                   const selected = account
                     ? drafts[account.id] ?? selectionKey(account.assignment)
                     : "";
@@ -371,21 +383,21 @@ export function UsersCard({
                       </td>
                       <td className={tdClass}>
                         <div className="flex items-center gap-2">
-                          <StateDot label="LDAP" present={user.inLdap} hold={user.state !== "active"} />
-                          <StateDot label="Stalwart" present={!!account} hold={user.state !== "active"} />
-                          {user.cryptpad?.hasCustomQuota ? (
+                          <StateDot label="LDAP" present={user.sources.ldap} hold={user.state !== "active"} />
+                          <StateDot label="Stalwart" present={Boolean(account)} hold={user.state !== "active"} />
+                          {cryptpad?.hasCustomQuota ? (
                             <span
                               className="size-2.5 rounded-full bg-indigo-500"
                               title={
-                                user.cryptpad.quota?.limit != null
-                                  ? `CryptPad: custom quota (${formatBytes(user.cryptpad.quota.limit)})`
+                                cryptpad.quota?.limit != null
+                                  ? `CryptPad: custom quota (${formatBytes(cryptpad.quota.limit)})`
                                   : "CryptPad: custom quota"
                               }
                               role="img"
                               aria-label="CryptPad: custom quota"
                             />
                           ) : (
-                            <StateDot label="CryptPad" present={!!user.cryptpad} hold={user.state !== "active"} />
+                            <StateDot label="CryptPad" present={Boolean(cryptpad)} hold={user.state !== "active"} />
                           )}
                         </div>
                       </td>
@@ -479,7 +491,7 @@ export function UsersCard({
                               Waiting for Stalwart account
                             </span>
                           )}
-                          {user.cryptpad && (
+                          {cryptpad && (
                             <button
                               type="button"
                               className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:bg-secondary hover:text-info disabled:cursor-not-allowed disabled:opacity-50"

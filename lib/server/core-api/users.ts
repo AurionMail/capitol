@@ -1,19 +1,15 @@
+import "server-only";
+
 import { ServiceError } from "../errors";
-import {
-  logDiagnostic,
-  type DiagnosticContext,
-} from "@/lib/server/diagnostics";
-import {
-  type InternalDirectoryUser,
-} from "@/lib/server/cryptpad-utils";
-import { getBaseUrl, getInternalSecret, internalRequest } from "./common";
+import { logDiagnostic, type DiagnosticContext } from "@/lib/server/diagnostics";
+import type { CoreApiUserData } from "@/lib/server/directory/types";
+import { internalRequest } from "./common";
 
 const PAGE_SIZE = 500;
 
-
 type CoreAPIInternalDirectoryUser = {
   id: string;
-  email: string;// in fact, this is username
+  email: string; // clé historique contenant le username
   createdAt?: string;
   updatedAt?: string;
   tokenVersion?: number;
@@ -31,8 +27,8 @@ type InternalUsersResponse = {
 
 export async function fetchAllInternalUsers(
   context: DiagnosticContext,
-): Promise<InternalDirectoryUser[]> {
-  const allUsers: InternalDirectoryUser[] = [];
+): Promise<CoreApiUserData[]> {
+  const allUsers: CoreApiUserData[] = [];
   let offset = 0;
 
   while (true) {
@@ -44,33 +40,26 @@ export async function fetchAllInternalUsers(
     );
 
     if (response.status < 200 || response.status >= 300 || !response.data) {
-      logDiagnostic(context, "cryptpad.internal_api.failed", "error", {
+      logDiagnostic(context, "core_api.users.failed", "error", {
         status: response.status,
         result: "failure",
         errorType: response.error,
       });
       throw new ServiceError(
-        response.error ??
-          `Internal users API failed with status ${response.status}.`,
+        response.error ?? `Internal users API failed with status ${response.status}.`,
         502,
       );
     }
 
-    const rawUsers = Array.isArray(response.data.users)
-      ? response.data.users
-      : [];
-    const pageUsers: InternalDirectoryUser[] = rawUsers.map(
-      ({ email, ...rest }) => ({
-        ...rest,
-        username: email,
-      }),
-    );
+    const rawUsers = Array.isArray(response.data.users) ? response.data.users : [];
+    const pageUsers: CoreApiUserData[] = rawUsers.map(({ email, ...rest }) => ({
+      ...rest,
+      username: email,
+    }));
 
     allUsers.push(...pageUsers);
 
-    if (rawUsers.length < PAGE_SIZE) {
-      break;
-    }
+    if (rawUsers.length < PAGE_SIZE) break;
     offset += rawUsers.length;
   }
 

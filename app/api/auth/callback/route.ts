@@ -11,7 +11,7 @@ import {
   logDiagnostic,
   safeErrorFields,
 } from "@/lib/server/diagnostics";
-import { hasStalwartAdministratorRole } from "@/lib/server/stalwart";
+import { hasStalwartAdministratorRole } from "@/lib/server/stalwart/auth";
 import {
   clearFlowCookies,
   cookieOptions,

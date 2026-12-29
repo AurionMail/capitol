@@ -7,7 +7,7 @@ import {
   safeErrorFields,
 } from "@/lib/server/diagnostics";
 import { ServiceError } from "@/lib/server/errors";
-import { hasStalwartAdministratorRole } from "@/lib/server/stalwart";
+import { hasStalwartAdministratorRole } from "@/lib/server/stalwart/auth";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 
 export async function requireAdministratorSession(

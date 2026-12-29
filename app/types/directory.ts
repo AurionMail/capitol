@@ -29,37 +29,6 @@ export type StalwartUser = {
   usedDiskQuota: number | null;
 };
 
-export type DiskQuotaUpdatePayload = {
-  ids: string[];
-  maxDiskQuota: number | null;
-};
-
-export type CryptPadQuotaInfo = {
-  limit: number | null;
-  plan?: string;
-  note?: string;
-};
-
-export type DirectoryUser = {
-  key: string;
-  username: string;
-  displayName: string;
-  email: string | null;
-  state: string;
-  inLdap: boolean;
-  stalwart: StalwartUser | null;
-  cryptpad: {
-    copyValue: string;
-    hasCustomQuota?: boolean;
-    quota?: CryptPadQuotaInfo | null;
-  } | null;
-  createdAt: string | null;
-};
-
-export type RoleSelection = {
-  type: "User" | "Admin" | "Custom";
-  roleIds?: string[];
-};
 
 export type ValidationChain = {
   id: string;
@@ -74,3 +43,69 @@ export type ValidationChain = {
 
 export type SortKey = "name-asc" | "name-desc" | "created-desc" | "created-asc";
 export type PresenceFilter = "all" | "present" | "missing";
+
+export type RoleSelection = {
+  type: "User" | "Admin" | "Custom";
+  roleIds?: string[];
+};
+
+export type DiskQuotaUpdatePayload = {
+  ids: string[];
+  maxDiskQuota: number | null;
+};
+
+export type CryptPadQuotaInfo = {
+  limit: number | null;
+  plan?: string;
+  note?: string;
+};
+
+export type StalwartUserData = {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string | null;
+  assignment: RoleAssignment;
+  roleNames: string[];
+  roleLabel: string;
+  quotas: StalwartQuotas;
+  maxDiskQuota: number | null;
+  usedDiskQuota: number | null;
+};
+
+export type CoreApiUserData = {
+  id: string;
+  username: string;
+  state: string;
+  createdAt?: string;
+  updatedAt?: string;
+  tokenVersion?: number;
+  unlockCode?: string;
+  cpSsoSeed?: string | null;
+  cpPublicKey?: string | null;
+};
+
+export type CryptPadUserData = {
+  copyValue: string;
+  state: string;
+  hasCustomQuota: boolean;
+  quota: CryptPadQuotaInfo | null;
+};
+
+export type DirectoryUser = {
+  key: string;
+  username: string;
+  displayName: string;
+  email: string | null;
+  state: string;
+  createdAt: string | null;
+  sources: {
+    ldap: boolean;
+    stalwart: StalwartUserData | null;
+    coreApi: CoreApiUserData | null;
+    cryptpad: CryptPadUserData | null;
+    extensions?: Record<string, unknown>;
+  };
+};
+
+export type MergePivotKind = "username" | "email" | "name" | "custom";

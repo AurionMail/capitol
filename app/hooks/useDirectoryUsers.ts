@@ -7,16 +7,26 @@ import {
   patchStalwartUsersDiskQuota,
 } from "@/lib/client/directory/api";
 import { matchesPresence, selectionFromKey, userRoleKeys } from "@/lib/client/directory/helpers";
-import { bytesToGbInput, gbToBytes } from "@/lib/server/stalwart-role-access";
 import type {
   DirectoryUser,
   PresenceFilter,
   SortKey,
   StalwartRole,
-  StalwartUser,
-} from "@/app/types/directory";
+  StalwartUserData,
+} from "@/lib/server/directory/types";
 
 const COLLAPSED_COUNT = 5;
+const BYTES_PER_GB = 1024 ** 3;
+
+function bytesToGbInput(bytes: number | null): string {
+  if (bytes == null || !Number.isFinite(bytes)) return "";
+  const gb = bytes / BYTES_PER_GB;
+  return Number(gb.toFixed(2)).toString();
+}
+
+export function gbToBytes(gb: number): number {
+  return Math.round(gb * BYTES_PER_GB);
+}
 
 export interface FeedbackCallbacks {
   onMessage: (msg: string) => void;
@@ -69,17 +79,21 @@ export function useDirectoryUsers({ onMessage, onError, onClear }: FeedbackCallb
     normalizedSearch !== "";
 
   const visibleUsers = useMemo(() => {
-    const filtered = users.filter(
-      (user) =>
+    const filtered = users.filter((user) => {
+      const stalwart = user.sources.stalwart;
+      const cryptpad = user.sources.cryptpad;
+
+      return (
         (normalizedSearch === "" ||
           [user.displayName, user.username, user.email ?? ""].some((value) =>
             value.toLowerCase().includes(normalizedSearch),
           )) &&
-        matchesPresence(ldapFilter, user.inLdap) &&
-        matchesPresence(stalwartFilter, !!user.stalwart) &&
-        matchesPresence(cryptpadFilter, !!user.cryptpad) &&
-        (roleFilter === "all" || userRoleKeys(user).includes(roleFilter)),
-    );
+        matchesPresence(ldapFilter, user.sources.ldap) &&
+        matchesPresence(stalwartFilter, Boolean(stalwart)) &&
+        matchesPresence(cryptpadFilter, Boolean(cryptpad)) &&
+        (roleFilter === "all" || userRoleKeys(user).includes(roleFilter))
+      );
+    });
 
     return filtered.sort((a, b) => {
       if (sortKey === "name-asc") return a.displayName.localeCompare(b.displayName);
@@ -99,8 +113,9 @@ export function useDirectoryUsers({ onMessage, onError, onClear }: FeedbackCallb
   const hydrateQuotaDrafts = useCallback((items: DirectoryUser[]) => {
     const next: Record<string, string> = {};
     for (const item of items) {
-      if (item.stalwart) {
-        next[item.stalwart.id] = bytesToGbInput(item.stalwart.maxDiskQuota);
+      const stalwart = item.sources.stalwart;
+      if (stalwart) {
+        next[stalwart.id] = bytesToGbInput(stalwart.maxDiskQuota);
       }
     }
     setQuotaDrafts(next);
@@ -156,7 +171,7 @@ export function useDirectoryUsers({ onMessage, onError, onClear }: FeedbackCallb
 
   const toggleSelectAllVisible = useCallback(() => {
     const visibleAccountIds = visibleUsers
-      .map((u) => u.stalwart?.id)
+      .map((u) => u.sources.stalwart?.id)
       .filter((id): id is string => Boolean(id));
 
     setSelectedAccountIds((current) => {
@@ -174,7 +189,7 @@ export function useDirectoryUsers({ onMessage, onError, onClear }: FeedbackCallb
     setSelectedAccountIds([]);
   }, []);
 
-  async function saveRole(user: StalwartUser) {
+  async function saveRole(user: StalwartUserData) {
     const key = drafts[user.id];
     if (!key) return;
 
@@ -191,7 +206,7 @@ export function useDirectoryUsers({ onMessage, onError, onClear }: FeedbackCallb
     }
   }
 
-  async function saveDiskQuota(user: StalwartUser, rawGb?: string) {
+  async function saveDiskQuota(user: StalwartUserData, rawGb?: string) {
     const draftValue = rawGb ?? quotaDrafts[user.id] ?? bytesToGbInput(user.maxDiskQuota);
     const parsed = parseGbDraftToBytes(draftValue);
     if (!parsed.ok) {
@@ -257,12 +272,13 @@ export function useDirectoryUsers({ onMessage, onError, onClear }: FeedbackCallb
   }
 
   async function copyCryptPadKey(user: DirectoryUser) {
-    if (!user.cryptpad) return;
+    const cryptpad = user.sources.cryptpad;
+    if (!cryptpad) return;
 
     setCopyingUser(user.key);
     onClear();
     try {
-      await navigator.clipboard.writeText(user.cryptpad.copyValue);
+      await navigator.clipboard.writeText(cryptpad.copyValue);
       onMessage(`CryptPad public key copied for ${user.username}.`);
     } catch {
       onError("Unable to copy the CryptPad public key. Check your browser clipboard permissions.");

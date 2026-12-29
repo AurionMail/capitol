@@ -1,7 +1,7 @@
 import type { DirectoryUser, PresenceFilter, RoleAssignment, RoleSelection } from "@/app/types/directory";
 
 export function userRoleKeys(user: DirectoryUser): string[] {
-  const assignment = user.stalwart?.assignment;
+  const assignment = user.sources.stalwart?.assignment;
   if (!assignment) return ["none"];
   if (assignment["@type"] === "Custom") {
     return Object.keys(assignment.roleIds ?? {}).map((id) => `role:${id}`);

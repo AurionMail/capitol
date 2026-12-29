@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { hasStalwartAdministratorRole } from "@/lib/server/stalwart";
+import { hasStalwartAdministratorRole } from "@/lib/server/stalwart/auth";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/session";
 import "./globals.css";
 
