@@ -354,12 +354,16 @@ export function UsersCard({
 
                   return (
                     <tr key={user.key}>
-                      <td className={`${tdClass} pl-6`} onClick={(e) => account && onToggleSelectAccount(account.id)}>
+                      <td
+                        className={`${tdClass} pl-6`}
+                        onClick={() => account && onToggleSelectAccount(account.id)}
+                      >
                         {account ? (
                           <input
                             type="checkbox"
                             aria-label={`Select ${user.displayName}`}
                             checked={selectedAccountIds.includes(account.id)}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={() => onToggleSelectAccount(account.id)}
                           />
                         ) : (
@@ -370,6 +374,7 @@ export function UsersCard({
                         <div className="flex min-w-36 items-center gap-2.5">
                           <span className={`grid size-8 shrink-0 place-items-center rounded-full  font-sans text-xs font-bold 
                             ${user.state !== "active" ? "bg-destructive/10 text-destructive" : 
+                            (user.sources.stalwart?.roleLabel == undefined) ? "bg-info/10 text-info" :
                             (user.sources.stalwart?.roleLabel !== "User (default role)" && user.sources.stalwart?.roleLabel !== "User") ? "bg-warning/10 text-warning" : 
                             "bg-info/10 text-info"}`}>
                             {user.displayName.slice(0, 1).toUpperCase()}
@@ -406,12 +411,11 @@ export function UsersCard({
                       </td>
                       <td className={tdClass}>
                         {account ? (
-                          <div className="flex gap-1 text-xs">
+                          <div className="flex items-center gap-1 text-xs">
                             <span className="font-medium text-foreground">
-                              Used:{" "}
                               {account.usedDiskQuota != null
                                 ? formatBytes(account.usedDiskQuota)
-                                : "0 B"}
+                                : "0 B"} /
                             </span>
                             <div className="flex items-center gap-1.5">
                               <input
