@@ -354,7 +354,7 @@ export function UsersCard({
 
                   return (
                     <tr key={user.key}>
-                      <td className={`${tdClass} pl-6`}>
+                      <td className={`${tdClass} pl-6`} onClick={(e) => account && onToggleSelectAccount(account.id)}>
                         {account ? (
                           <input
                             type="checkbox"
@@ -368,7 +368,10 @@ export function UsersCard({
                       </td>
                       <td className={tdClass}>
                         <div className="flex min-w-36 items-center gap-2.5">
-                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-info/10 font-sans text-xs font-bold text-info">
+                          <span className={`grid size-8 shrink-0 place-items-center rounded-full  font-sans text-xs font-bold 
+                            ${user.state !== "active" ? "bg-destructive/10 text-destructive" : 
+                            (user.sources.stalwart?.roleLabel !== "User (default role)" && user.sources.stalwart?.roleLabel !== "User") ? "bg-warning/10 text-warning" : 
+                            "bg-info/10 text-info"}`}>
                             {user.displayName.slice(0, 1).toUpperCase()}
                           </span>
                           <span className="grid gap-1">
@@ -403,7 +406,7 @@ export function UsersCard({
                       </td>
                       <td className={tdClass}>
                         {account ? (
-                          <div className="grid gap-1 text-xs">
+                          <div className="flex gap-1 text-xs">
                             <span className="font-medium text-foreground">
                               Used:{" "}
                               {account.usedDiskQuota != null
